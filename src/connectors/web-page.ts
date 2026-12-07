@@ -53,6 +53,16 @@ export const PAGE_HTML = `<!doctype html>
     background: #11131a; color: #e6e6ea; border: 1px solid #262a36;
     border-radius: 8px; padding: 0 10px; font: inherit; display: none;
   }
+  form { position: relative; }
+  #mention {
+    position: absolute; bottom: calc(100% + 6px); left: 110px;
+    background: #181b24; border: 1px solid #313648; border-radius: 8px;
+    min-width: 180px; display: none; overflow: hidden;
+    box-shadow: 0 6px 20px rgba(0,0,0,0.45); z-index: 10;
+  }
+  #mention .item { padding: 7px 14px; cursor: pointer; font-size: 14px; }
+  #mention .item.sel { background: #2b3350; }
+  #mention .hint { padding: 4px 14px 6px; color: #8b90a0; font-size: 11px; }
 </style>
 </head>
 <body>
@@ -63,6 +73,7 @@ export const PAGE_HTML = `<!doctype html>
 </header>
 <div id="log"></div>
 <form id="form">
+  <div id="mention"></div>
   <select id="agent" title="Which agent to address"></select>
   <textarea id="input" placeholder="Message the agent… (Enter to send, Shift+Enter for newline)"></textarea>
   <button type="submit">Send</button>
@@ -97,10 +108,13 @@ export const PAGE_HTML = `<!doctype html>
     .then(entries => entries.forEach(render));
 
   const agentSelect = document.getElementById('agent');
+  let agentNames = [];
   fetch('/api/agents')
     .then(r => r.json())
     .then(names => {
-      if (!Array.isArray(names) || names.length < 2) return;
+      if (!Array.isArray(names)) return;
+      agentNames = names;
+      if (names.length < 2) return;
       for (const n of names) {
         const o = document.createElement('option');
         o.value = n; o.textContent = n;
@@ -134,7 +148,80 @@ export const PAGE_HTML = `<!doctype html>
       }),
     });
   });
+  // @-mention autocomplete: typing "@" plus letters suggests agent names.
+  const mentionBox = document.getElementById('mention');
+  const mention = { open: false, items: [], index: 0, start: -1 };
+
+  function closeMention() {
+    mention.open = false;
+    mentionBox.style.display = 'none';
+  }
+  function renderMention() {
+    mentionBox.innerHTML = '';
+    mention.items.forEach((name, i) => {
+      const el = document.createElement('div');
+      el.className = 'item' + (i === mention.index ? ' sel' : '');
+      el.textContent = '@' + name;
+      el.addEventListener('mousedown', (e) => { e.preventDefault(); acceptMention(i); });
+      mentionBox.appendChild(el);
+    });
+    const hint = document.createElement('div');
+    hint.className = 'hint';
+    hint.textContent = 'Tab or Enter to complete';
+    mentionBox.appendChild(hint);
+    mentionBox.style.display = 'block';
+  }
+  function updateMention() {
+    const pos = input.selectionStart;
+    const before = input.value.slice(0, pos);
+    const m = /(^|\\s)@([a-zA-Z0-9_-]*)$/.exec(before);
+    if (!m || agentNames.length === 0) { closeMention(); return; }
+    const q = m[2].toLowerCase();
+    const items = agentNames.filter(n => n.toLowerCase().startsWith(q));
+    if (items.length === 0) { closeMention(); return; }
+    mention.open = true;
+    mention.items = items;
+    mention.index = Math.min(mention.index, items.length - 1);
+    mention.start = pos - m[2].length;
+    renderMention();
+  }
+  function acceptMention(i) {
+    const name = mention.items[i !== undefined ? i : mention.index];
+    if (!name) return;
+    const pos = input.selectionStart;
+    input.value = input.value.slice(0, mention.start) + name + ' ' + input.value.slice(pos);
+    const caret = mention.start + name.length + 1;
+    input.setSelectionRange(caret, caret);
+    closeMention();
+    input.focus();
+  }
+
+  input.addEventListener('input', updateMention);
+  input.addEventListener('blur', () => setTimeout(closeMention, 150));
   input.addEventListener('keydown', (e) => {
+    if (mention.open) {
+      if (e.key === 'ArrowDown') {
+        e.preventDefault();
+        mention.index = (mention.index + 1) % mention.items.length;
+        renderMention();
+        return;
+      }
+      if (e.key === 'ArrowUp') {
+        e.preventDefault();
+        mention.index = (mention.index - 1 + mention.items.length) % mention.items.length;
+        renderMention();
+        return;
+      }
+      if (e.key === 'Tab' || e.key === 'Enter') {
+        e.preventDefault();
+        acceptMention();
+        return;
+      }
+      if (e.key === 'Escape') {
+        closeMention();
+        return;
+      }
+    }
     if (e.key === 'Enter' && !e.shiftKey) {
       e.preventDefault();
       form.requestSubmit();

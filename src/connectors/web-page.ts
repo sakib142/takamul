@@ -53,6 +53,7 @@ export const PAGE_HTML = `<!doctype html>
     background: #11131a; color: #e6e6ea; border: 1px solid #262a36;
     border-radius: 8px; padding: 0 10px; font: inherit; display: none;
   }
+  header select { display: none; padding: 4px 8px; font-size: 12px; max-width: 220px; }
   form { position: relative; }
   #mention {
     position: absolute; bottom: calc(100% + 6px); left: 110px;
@@ -69,6 +70,7 @@ export const PAGE_HTML = `<!doctype html>
 <header>
   <h1>codemux</h1>
   <span class="thread" id="threadLabel"></span>
+  <select id="project" title="Project folder for this session" style="display:none"></select>
   <button id="newSession" type="button">New session</button>
 </header>
 <div id="log"></div>
@@ -106,6 +108,29 @@ export const PAGE_HTML = `<!doctype html>
   fetch('/api/history?thread=' + thread)
     .then(r => r.json())
     .then(entries => entries.forEach(render));
+
+  // Project picker: choose which repo this session works in. The choice is
+  // remembered per thread; the server fixes a thread's directory on its
+  // first message, so switching mid-thread needs /cd or a new session.
+  const projectSelect = document.getElementById('project');
+  fetch('/api/projects')
+    .then(r => r.json())
+    .then(({ projects, default: def }) => {
+      if (!Array.isArray(projects) || projects.length === 0) return;
+      if (projects.length === 1 && def) return; // nothing to choose
+      for (const p of projects) {
+        const o = document.createElement('option');
+        o.value = p.name; o.textContent = '▦ ' + p.name; o.title = p.path;
+        if (def && p.path === def) o.selected = true;
+        projectSelect.appendChild(o);
+      }
+      const saved = sessionStorage.getItem('codemux-project-' + thread);
+      if (saved) projectSelect.value = saved;
+      projectSelect.style.display = 'block';
+      projectSelect.addEventListener('change', () => {
+        sessionStorage.setItem('codemux-project-' + thread, projectSelect.value);
+      });
+    });
 
   const agentSelect = document.getElementById('agent');
   let agentNames = [];
@@ -145,6 +170,7 @@ export const PAGE_HTML = `<!doctype html>
       body: JSON.stringify({
         thread, text,
         agent: agentSelect.style.display !== 'none' ? agentSelect.value : undefined,
+        project: projectSelect.style.display !== 'none' ? projectSelect.value : undefined,
       }),
     });
   });

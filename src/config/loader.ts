@@ -120,7 +120,7 @@ export function loadConfig(path?: string): LoadedConfig {
   for (const [id, ch] of Object.entries(config.telegram?.chats ?? {})) {
     mappings.push([`telegram.chats.${id}`, ch.cwd]);
   }
-  if (config.web) {
+  if (config.web?.cwd) {
     mappings.push(['web.cwd', config.web.cwd]);
   }
   for (const [label, cwd] of mappings) {

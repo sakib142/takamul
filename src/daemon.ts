@@ -7,6 +7,7 @@ import { WebConnector } from './connectors/web.js';
 import { log } from './log.js';
 import { defaultSocketPath, startIpcServer } from './status/ipc.js';
 import { checkAccess } from './core/acl.js';
+import { ProjectIndex } from './core/projects.js';
 import { SessionManager } from './core/session-manager.js';
 import { SessionStore } from './core/session-store.js';
 import type { DaemonStatus, IncomingMessage, PlatformConnector } from './core/types.js';
@@ -30,7 +31,14 @@ export class Daemon {
       this.connectors.set('telegram', new TelegramConnector(config.telegram));
     }
     if (config.web) {
-      this.connectors.set('web', new WebConnector(config.web, Object.keys(config.agents)));
+      this.connectors.set(
+        'web',
+        new WebConnector(
+          config.web,
+          Object.keys(config.agents),
+          new ProjectIndex(config.agent.allowedWorkdirs),
+        ),
+      );
     }
 
     const runners = new Map([['claude-code', runner]]);

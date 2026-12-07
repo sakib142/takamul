@@ -1,6 +1,8 @@
 import type { AgentConfig, AgentsConfig } from '../config/schema.js';
+import { resolveWorkdir } from '../config/loader.js';
 import { StreamRenderer } from '../render/stream-renderer.js';
 import { routeAgent } from './agents.js';
+import { ProjectIndex } from './projects.js';
 import type { SessionStore } from './session-store.js';
 import type {
   AgentRunner,
@@ -82,6 +84,7 @@ export class SessionManager {
   private stopping = false;
   private readonly agentNames: string[];
   private agentSends = new Map<string, number[]>();
+  private readonly projects: ProjectIndex;
 
   constructor(
     private readonly agentConfig: AgentConfig,
@@ -95,6 +98,7 @@ export class SessionManager {
   ) {
     this.semaphore = new Semaphore(agentConfig.maxConcurrentSessions);
     this.agentNames = Object.keys(agents);
+    this.projects = new ProjectIndex(agentConfig.allowedWorkdirs);
   }
 
   startIdleGc(): void {
@@ -119,6 +123,12 @@ export class SessionManager {
 
     const rawText = msg.text.trim().toLowerCase();
     const routed = routeAgent(msg.text, this.agentNames, msg.agent);
+
+    const cd = /^\/(?:cd|repo)\s+(.+)$/i.exec(msg.text.trim());
+    if (cd) {
+      this.changeDirectory(msg, connector, cd[1]!.trim());
+      return;
+    }
 
     if (STOP_COMMANDS.has(rawText)) {
       // Bare "stop" halts every agent in the thread.
@@ -145,12 +155,28 @@ export class SessionManager {
       // sibling session when one exists (also what makes agent-to-agent
       // handoffs work without re-running ACL cwd resolution).
       const sibling = this.threadSessions(msg.threadKey)[0];
+      let cwd = sibling?.cwd ?? this.pendingCwd.get(msg.threadKey);
+      if (!cwd) {
+        try {
+          cwd = this.resolveCwd(msg);
+        } catch {
+          void connector
+            .post(
+              msg.threadRef,
+              connector.format(
+                '📁 No project selected for this session — pick one in the header, or send `/cd <project-name>` first.',
+              ),
+            )
+            .catch((err: Error) => this.log.warn({ err: err.message }, 'cwd notice failed'));
+          return;
+        }
+      }
       session = {
         sessionKey,
         threadKey: msg.threadKey,
         threadRef: msg.threadRef,
         agent,
-        cwd: sibling?.cwd ?? this.resolveCwd(msg),
+        cwd,
         status: 'idle',
         queue: [],
         claudeSessionId: this.store.get(sessionKey)?.claudeSessionId,
@@ -171,6 +197,48 @@ export class SessionManager {
 
     void this.runTurn(session, connector, msg, routed.text);
   }
+
+  /**
+   * In-thread `/cd <path-or-project-name>` (alias `/repo`): switch the
+   * thread's working directory, botmux-style. Only while no turn is running;
+   * validated against allowedWorkdirs (fail closed).
+   */
+  private changeDirectory(
+    msg: IncomingMessage,
+    connector: PlatformConnector,
+    target: string,
+  ): void {
+    const reply = (text: string) =>
+      void connector
+        .post(msg.threadRef, connector.format(text))
+        .catch((err: Error) => this.log.warn({ err: err.message }, 'cd reply failed'));
+
+    const sessions = this.threadSessions(msg.threadKey);
+    if (sessions.some((s) => s.status !== 'idle')) {
+      reply('⚠ A task is still running in this thread — `stop` it first, then `/cd`.');
+      return;
+    }
+
+    const byName = this.projects.resolveName(target);
+    const resolved = resolveWorkdir(byName ?? target, this.agentConfig.allowedWorkdirs);
+    if (!resolved.ok) {
+      const names = this.projects.list().map((p) => p.name).join(', ') || 'none found';
+      reply(`✗ ${resolved.reason}\nKnown projects: ${names}`);
+      return;
+    }
+
+    for (const s of sessions) {
+      s.cwd = resolved.path;
+      if (s.claudeSessionId) this.store.set(s.sessionKey, s.claudeSessionId, resolved.path);
+    }
+    if (sessions.length === 0) {
+      // Remember the choice for the sessions this thread will create.
+      this.pendingCwd.set(msg.threadKey, resolved.path);
+    }
+    reply(`📁 Working directory for this thread is now \`${resolved.path}\``);
+  }
+
+  private pendingCwd = new Map<string, string>();
 
   /**
    * An unaddressed message goes to the default agent — unless another agent

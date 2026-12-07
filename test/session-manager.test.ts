@@ -253,6 +253,39 @@ describe('SessionManager', () => {
     expect(runner.lastOptions?.systemPromptAppend).toContain('send');
   });
 
+  it('switches the thread working directory with /cd', async () => {
+    const { connector, runner, manager } = setup();
+    manager.handle(makeMessage({ text: 'first task' }));
+    await settle();
+    // Must live under the allowlisted /tmp root (macOS tmpdir() is /var/folders).
+    const newDir = mkdtempSync('/tmp/codemux-cd-');
+    manager.handle(makeMessage({ text: `/cd ${newDir}` }));
+    await settle();
+    const note = connector.calls.find((c) => c.text.includes('Working directory'));
+    expect(note?.text).toContain(newDir);
+    manager.handle(makeMessage({ text: 'second task' }));
+    await settle();
+    expect(runner.lastOptions?.cwd).toBe(newDir);
+  });
+
+  it('rejects /cd outside allowedWorkdirs', async () => {
+    const { connector, runner, manager } = setup();
+    manager.handle(makeMessage({ text: '/cd /etc' }));
+    await settle();
+    expect(connector.calls.some((c) => c.text.includes('✗'))).toBe(true);
+    expect(runner.runCount).toBe(0);
+  });
+
+  it('refuses /cd while a task is running', async () => {
+    const { connector, manager } = setup({ delayMs: 40 });
+    manager.handle(makeMessage({ text: 'long task' }));
+    await settle(5);
+    manager.handle(makeMessage({ text: '/cd /tmp' }));
+    await settle(10);
+    expect(connector.calls.some((c) => c.text.includes('still running'))).toBe(true);
+    await settle(300);
+  });
+
   it('reports sessions in the snapshot', async () => {
     const { manager } = setup({ delayMs: 30 });
     manager.handle(makeMessage());

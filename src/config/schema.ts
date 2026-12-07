@@ -35,7 +35,12 @@ export const agentsSchema = z
 export const webConfigSchema = z.object({
   /** Local-only chat UI; the server binds to 127.0.0.1. */
   port: z.number().int().min(1).max(65535).default(8787),
-  cwd: z.string().min(1),
+  /**
+   * Default project directory. Optional: when absent, the UI's project
+   * picker (git repos discovered under agent.allowedWorkdirs) chooses
+   * the directory per session.
+   */
+  cwd: z.string().min(1).optional(),
 });
 
 export const agentConfigSchema = z

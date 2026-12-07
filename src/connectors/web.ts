@@ -8,6 +8,7 @@ import type {
   ThreadRef,
 } from '../core/types.js';
 import { toTelegramHtml } from '../render/markdown.js';
+import type { ProjectIndex } from '../core/projects.js';
 import { PAGE_HTML } from './web-page.js';
 
 interface WebThreadRef extends ThreadRef {
@@ -48,6 +49,7 @@ export class WebConnector implements PlatformConnector {
   constructor(
     private readonly config: WebConfig,
     private readonly agentNames: string[] = [],
+    private readonly projects?: ProjectIndex,
   ) {}
 
   async start(handler: (msg: ChatMessage) => void): Promise<void> {
@@ -78,6 +80,17 @@ export class WebConnector implements PlatformConnector {
         return;
       }
 
+      if (req.method === 'GET' && url.pathname === '/api/projects') {
+        res.writeHead(200, { 'content-type': 'application/json' });
+        res.end(
+          JSON.stringify({
+            projects: this.projects?.list() ?? [],
+            default: this.config.cwd ?? null,
+          }),
+        );
+        return;
+      }
+
       if (req.method === 'GET' && url.pathname === '/api/history') {
         const thread = url.searchParams.get('thread') ?? 'default';
         res.writeHead(200, { 'content-type': 'application/json' });
@@ -89,7 +102,7 @@ export class WebConnector implements PlatformConnector {
         let body = '';
         req.on('data', (c) => (body += c));
         req.on('end', () => {
-          let parsed: { thread?: string; text?: string; agent?: string };
+          let parsed: { thread?: string; text?: string; agent?: string; project?: string };
           try {
             parsed = JSON.parse(body);
           } catch {
@@ -102,6 +115,17 @@ export class WebConnector implements PlatformConnector {
             res.writeHead(400).end('empty message');
             return;
           }
+          // A project is accepted only as a discovered name, never a raw
+          // path from the client; the ACL re-validates the resolved path.
+          let cwd: string | undefined;
+          if (parsed.project) {
+            cwd = this.projects?.resolveName(parsed.project);
+            if (!cwd) {
+              res.writeHead(400).end('unknown project');
+              return;
+            }
+          }
+
           const entry: TranscriptEntry = {
             id: this.nextId++,
             role: 'user',
@@ -120,6 +144,7 @@ export class WebConnector implements PlatformConnector {
             text,
             kind: 'dm',
             ...(parsed.agent ? { agent: parsed.agent } : {}),
+            ...(cwd ? { cwd } : {}),
           });
           res.writeHead(200, { 'content-type': 'application/json' });
           res.end('{"ok":true}');

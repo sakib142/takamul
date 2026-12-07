@@ -22,7 +22,13 @@ export function checkAccess(config: Config, msg: IncomingMessage): AclDecision {
   if (msg.platform === 'web') {
     // The web UI binds to 127.0.0.1 only; whoever reaches it is the local user.
     if (!config.web) return { allowed: false, reason: 'web not configured' };
-    const workdir = resolveWorkdir(config.web.cwd, config.agent.allowedWorkdirs);
+    const requested = msg.cwd ?? config.web.cwd;
+    if (!requested) {
+      // No project on this message: existing threads already carry their
+      // cwd in the session manager, which enforces the choice for new ones.
+      return { allowed: true };
+    }
+    const workdir = resolveWorkdir(requested, config.agent.allowedWorkdirs);
     if (!workdir.ok) return { allowed: false, reason: workdir.reason };
     return { allowed: true, cwd: workdir.path };
   }

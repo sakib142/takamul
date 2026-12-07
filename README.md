@@ -52,6 +52,17 @@ The fastest way to try codemux — or to test a change — is the built-in web c
 
 Run `codemux start` and open http://127.0.0.1:8787. Each browser session is its own thread with its own resumable agent session; the page streams tool activity and output live.
 
+### Working on your own projects
+
+codemux discovers git repositories under `agent.allowedWorkdirs` (downward only, up to three levels — point it at a folder of repos, not at `~`). In the web UI a project picker in the header chooses which repo a new session works in; `web.cwd` is optional and, when set, acts as the default so the picker is skipped. In any thread, on any platform:
+
+| Command | Effect |
+|---|---|
+| `/cd <project-name>` or `/repo <name>` | switch this thread to a discovered project |
+| `/cd <path>` | switch to an explicit path (must be inside `allowedWorkdirs`) |
+
+Switching only works while the thread is idle, and every directory — picked, defaulted, or `/cd`-ed — is validated against `allowedWorkdirs` (fail closed).
+
 ### Slack
 
 1. Create the app at https://api.slack.com/apps with **Create New App → From a manifest**, pasting `examples/slack-app-manifest.json` (Socket Mode enabled, mention + message events, minimal scopes).

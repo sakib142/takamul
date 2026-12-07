@@ -41,6 +41,12 @@ export interface IncomingMessage {
    * in the text, falling back to the default agent.
    */
   agent?: string;
+  /**
+   * Working directory chosen for this thread (web project picker). Must be
+   * connector-resolved from a trusted list, never raw client input; the ACL
+   * still validates it against agent.allowedWorkdirs (fail closed).
+   */
+  cwd?: string;
 }
 
 /** Platform limits the renderer must respect. */

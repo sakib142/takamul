@@ -54,6 +54,7 @@ export class ClaudeCodeRunner implements AgentRunner {
       permissionMode: opts.permissionMode as PermissionMode,
       abortController,
       includePartialMessages: true,
+      ...(opts.model ? { model: opts.model } : {}),
       ...(opts.resumeSessionId ? { resume: opts.resumeSessionId } : {}),
       ...(opts.allowDangerous ? { allowDangerouslySkipPermissions: true } : {}),
     };

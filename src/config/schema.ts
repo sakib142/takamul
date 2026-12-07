@@ -21,6 +21,17 @@ export const telegramConfigSchema = z.object({
   chats: z.record(z.string(), channelConfigSchema).default({}),
 });
 
+/** A named agent ("teammate"): which runner drives it and an optional model override. */
+export const agentDefSchema = z.object({
+  runner: z.enum(['claude-code']),
+  /** Model override passed to the runner (e.g. "claude-sonnet-5"). */
+  model: z.string().min(1).optional(),
+});
+
+export const agentsSchema = z
+  .record(z.string().regex(/^[a-z0-9_-]+$/i, 'agent names: letters, digits, _ -'), agentDefSchema)
+  .refine((a) => Object.keys(a).length > 0, { message: 'define at least one agent' });
+
 export const webConfigSchema = z.object({
   /** Local-only chat UI; the server binds to 127.0.0.1. */
   port: z.number().int().min(1).max(65535).default(8787),
@@ -50,6 +61,8 @@ export const agentConfigSchema = z
 export const configSchema = z
   .object({
     agent: agentConfigSchema,
+    /** Named agents; the first key is the default for unprefixed messages. */
+    agents: agentsSchema.default({ claude: { runner: 'claude-code' } }),
     slack: slackConfigSchema.optional(),
     telegram: telegramConfigSchema.optional(),
     web: webConfigSchema.optional(),
@@ -60,6 +73,8 @@ export const configSchema = z
 
 export type ChannelConfig = z.infer<typeof channelConfigSchema>;
 export type WebConfig = z.infer<typeof webConfigSchema>;
+export type AgentDef = z.infer<typeof agentDefSchema>;
+export type AgentsConfig = z.infer<typeof agentsSchema>;
 export type SlackConfig = z.infer<typeof slackConfigSchema>;
 export type TelegramConfig = z.infer<typeof telegramConfigSchema>;
 export type AgentConfig = z.infer<typeof agentConfigSchema>;

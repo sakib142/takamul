@@ -90,11 +90,36 @@ Run `codemux start` and open http://127.0.0.1:8787. Each browser session is its 
 - Every mapped directory must live inside `allowedWorkdirs`.
 - `permissionMode` follows Claude Code's modes. The default `acceptEdits` auto-approves file edits in the mapped directory; `bypassPermissions` additionally requires `"dangerouslyAllowAll": true` and is logged loudly.
 
+## Agents (teammates)
+
+codemux can host several named agents that behave like separate teammates in one thread. Each agent has its own resumable session per thread, and they run in parallel — one can implement while another reviews:
+
+```json
+{
+  "agents": {
+    "claude":   { "runner": "claude-code" },
+    "reviewer": { "runner": "claude-code", "model": "claude-sonnet-5" }
+  }
+}
+```
+
+- Address an agent with a prefix: `reviewer: check the diff` or `@reviewer check the diff`. The web UI also has a picker.
+- Unprefixed messages go to the first configured agent — or, in a thread where another agent is already active, to that agent, so natural follow-ups land where you expect.
+- Each agent's live message is headed with its bold name.
+- `model` overrides the model per agent (cheap fast model for reviews, the big one for implementation).
+- `claude: stop` interrupts just that agent; a bare `stop` halts every agent in the thread.
+- `runner` selects the CLI behind the agent. `claude-code` is the only built-in runner today; the `AgentRunner` interface in `src/core/types.ts` is the seam where Codex CLI, Gemini CLI, and others plug in.
+
+If you omit the `agents` section entirely you get a single agent named `claude` and no name labels — the simple single-bot experience.
+
+Note: agents share the thread's working directory. Two agents editing the same files simultaneously can collide; give them distinct roles (one writes, one reads/reviews) or separate threads for now.
+
 ## In-thread commands
 
 | Message | Effect |
 |---|---|
-| `stop` or `/stop` | abort the running task in this thread and clear its queue |
+| `stop` or `/stop` | abort every agent's running task in this thread and clear queues |
+| `<agent>: stop` | abort only that agent's task in this thread |
 
 Messages sent while a task is running are queued and delivered as one follow-up prompt when it finishes.
 

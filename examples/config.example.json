@@ -1,4 +1,8 @@
 {
+  "agents": {
+    "claude": { "runner": "claude-code" },
+    "reviewer": { "runner": "claude-code", "model": "claude-sonnet-5" }
+  },
   "agent": {
     "permissionMode": "acceptEdits",
     "maxConcurrentSessions": 3,

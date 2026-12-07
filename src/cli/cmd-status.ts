@@ -28,7 +28,7 @@ export async function cmdStatus(): Promise<void> {
   for (const s of status.sessions) {
     const queue = s.queuedMessages > 0 ? `  queued:${s.queuedMessages}` : '';
     console.log(
-      `  ${s.state.padEnd(8)} ${s.threadKey}  cwd:${s.cwd}  idle:${fmtDuration(s.idleMs)}${queue}`,
+      `  ${s.state.padEnd(8)} ${s.agent.padEnd(10)} ${s.threadKey}  cwd:${s.cwd}  idle:${fmtDuration(s.idleMs)}${queue}`,
     );
   }
 }

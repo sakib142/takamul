@@ -49,6 +49,10 @@ export const PAGE_HTML = `<!doctype html>
     padding: 0 18px; font-size: 14px; cursor: pointer;
   }
   form button:hover { background: #4e63da; }
+  select {
+    background: #11131a; color: #e6e6ea; border: 1px solid #262a36;
+    border-radius: 8px; padding: 0 10px; font: inherit; display: none;
+  }
 </style>
 </head>
 <body>
@@ -59,6 +63,7 @@ export const PAGE_HTML = `<!doctype html>
 </header>
 <div id="log"></div>
 <form id="form">
+  <select id="agent" title="Which agent to address"></select>
   <textarea id="input" placeholder="Message the agent… (Enter to send, Shift+Enter for newline)"></textarea>
   <button type="submit">Send</button>
 </form>
@@ -91,6 +96,19 @@ export const PAGE_HTML = `<!doctype html>
     .then(r => r.json())
     .then(entries => entries.forEach(render));
 
+  const agentSelect = document.getElementById('agent');
+  fetch('/api/agents')
+    .then(r => r.json())
+    .then(names => {
+      if (!Array.isArray(names) || names.length < 2) return;
+      for (const n of names) {
+        const o = document.createElement('option');
+        o.value = n; o.textContent = n;
+        agentSelect.appendChild(o);
+      }
+      agentSelect.style.display = 'block';
+    });
+
   const roles = {};
   const es = new EventSource('/api/events');
   es.onmessage = (e) => {
@@ -110,7 +128,10 @@ export const PAGE_HTML = `<!doctype html>
     fetch('/api/message', {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ thread, text }),
+      body: JSON.stringify({
+        thread, text,
+        agent: agentSelect.style.display !== 'none' ? agentSelect.value : undefined,
+      }),
     });
   });
   input.addEventListener('keydown', (e) => {

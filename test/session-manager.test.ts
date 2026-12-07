@@ -24,6 +24,7 @@ function setup(opts: {
   script?: AgentEvent[] | ((o: never) => AgentEvent[]);
   delayMs?: number;
   maxConcurrent?: number;
+  agents?: Record<string, { runner: 'claude-code'; model?: string }>;
 } = {}) {
   const connector = new FakeConnector({ minEditIntervalMs: 1 });
   const runner = new ScriptedAgentRunner(
@@ -39,7 +40,8 @@ function setup(opts: {
       idleTimeoutMinutes: 60,
       allowedWorkdirs: ['/tmp'],
     },
-    runner,
+    opts.agents ?? { claude: { runner: 'claude-code' } },
+    new Map([['claude-code', runner]]),
     new Map<string, PlatformConnector>([['fake', connector]]),
     store,
     silentLog,
@@ -58,7 +60,7 @@ describe('SessionManager', () => {
     manager.handle(makeMessage());
     await settle();
     expect(runner.runCount).toBe(1);
-    expect(store.get('fake:chan:1')?.claudeSessionId).toBe('sess-1');
+    expect(store.get('fake:chan:1#claude')?.claudeSessionId).toBe('sess-1');
     expect(connector.finalTexts()[0]).toContain('done');
   });
 
@@ -125,6 +127,74 @@ describe('SessionManager', () => {
     await manager.shutdown();
     const texts = connector.finalTexts().join('\n');
     expect(texts).toMatch(/interrupted|shutting down/);
+  });
+
+  it('routes to named agents and runs them in parallel in one thread', async () => {
+    const { connector, runner, manager } = setup({
+      agents: { claude: { runner: 'claude-code' }, reviewer: { runner: 'claude-code' } },
+      delayMs: 20,
+    });
+    manager.handle(makeMessage({ text: 'claude: implement the feature' }));
+    manager.handle(makeMessage({ text: '@reviewer review the diff' }));
+    await settle(10);
+    // Both sessions run at the same time in the same thread.
+    const states = manager.snapshot();
+    expect(states.map((s) => s.agent).sort()).toEqual(['claude', 'reviewer']);
+    expect(states.every((s) => s.state === 'running')).toBe(true);
+    await settle(300);
+    expect(runner.runCount).toBe(2);
+    // Each agent's live message carries its name label.
+    const texts = connector.finalTexts().join('\n');
+    expect(texts).toContain('**claude**');
+    expect(texts).toContain('**reviewer**');
+  });
+
+  it('strips the agent prefix from the prompt', async () => {
+    const { runner, manager } = setup({
+      agents: { claude: { runner: 'claude-code' }, reviewer: { runner: 'claude-code' } },
+    });
+    manager.handle(makeMessage({ text: 'reviewer: check this please' }));
+    await settle();
+    expect(runner.lastOptions?.prompt).toBe('check this please');
+  });
+
+  it('sends unprefixed follow-ups to the agent already active in the thread', async () => {
+    const { runner, manager } = setup({
+      agents: { claude: { runner: 'claude-code' }, reviewer: { runner: 'claude-code' } },
+    });
+    manager.handle(makeMessage({ text: 'reviewer: start a review' }));
+    await settle();
+    manager.handle(makeMessage({ text: 'and the tests too' }));
+    await settle();
+    expect(runner.runCount).toBe(2);
+    expect(manager.snapshot().map((s) => s.agent)).toEqual(['reviewer']);
+  });
+
+  it('passes the agent model override to the runner', async () => {
+    const { runner, manager } = setup({
+      agents: { fast: { runner: 'claude-code', model: 'claude-sonnet-5' } },
+    });
+    manager.handle(makeMessage({ text: 'quick check' }));
+    await settle();
+    expect(runner.lastOptions?.model).toBe('claude-sonnet-5');
+  });
+
+  it('stops a single agent with a prefixed stop while others keep running', async () => {
+    const { connector, manager } = setup({
+      agents: { claude: { runner: 'claude-code' }, reviewer: { runner: 'claude-code' } },
+      delayMs: 40,
+    });
+    manager.handle(makeMessage({ text: 'claude: long task' }));
+    manager.handle(makeMessage({ text: 'reviewer: long review' }));
+    await settle(10);
+    manager.handle(makeMessage({ text: 'claude: stop' }));
+    await settle(20);
+    const snap = manager.snapshot();
+    expect(snap.find((s) => s.agent === 'reviewer')?.state).toBe('running');
+    const notice = connector.calls.find((c) => c.text.includes('stopping'));
+    expect(notice?.text).toContain('claude');
+    expect(notice?.text).not.toContain('reviewer');
+    await settle(400);
   });
 
   it('reports sessions in the snapshot', async () => {

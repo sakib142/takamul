@@ -35,6 +35,12 @@ export interface IncomingMessage {
   channelId: string;
   text: string;
   kind: MessageKind;
+  /**
+   * Explicit agent choice from the connector (e.g. the web UI picker).
+   * When absent, the session manager routes by a "name:" / "@name" prefix
+   * in the text, falling back to the default agent.
+   */
+  agent?: string;
 }
 
 /** Platform limits the renderer must respect. */
@@ -80,6 +86,8 @@ export interface AgentRunOptions {
   resumeSessionId?: string;
   permissionMode: string;
   allowDangerous: boolean;
+  /** Model override for this agent (runner-specific id). */
+  model?: string;
   abort: AbortSignal;
 }
 
@@ -96,6 +104,7 @@ export interface AgentRunner {
 /** Status snapshot served over the IPC socket for `codemux status`. */
 export interface SessionSnapshot {
   threadKey: string;
+  agent: string;
   cwd: string;
   state: 'running' | 'queued' | 'waiting' | 'idle';
   claudeSessionId?: string;

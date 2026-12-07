@@ -45,7 +45,10 @@ export class WebConnector implements PlatformConnector {
   private transcripts = new Map<string, TranscriptEntry[]>();
   private nextId = 1;
 
-  constructor(private readonly config: WebConfig) {}
+  constructor(
+    private readonly config: WebConfig,
+    private readonly agentNames: string[] = [],
+  ) {}
 
   async start(handler: (msg: ChatMessage) => void): Promise<void> {
     this.server = createServer((req, res) => {
@@ -69,6 +72,12 @@ export class WebConnector implements PlatformConnector {
         return;
       }
 
+      if (req.method === 'GET' && url.pathname === '/api/agents') {
+        res.writeHead(200, { 'content-type': 'application/json' });
+        res.end(JSON.stringify(this.agentNames));
+        return;
+      }
+
       if (req.method === 'GET' && url.pathname === '/api/history') {
         const thread = url.searchParams.get('thread') ?? 'default';
         res.writeHead(200, { 'content-type': 'application/json' });
@@ -80,7 +89,7 @@ export class WebConnector implements PlatformConnector {
         let body = '';
         req.on('data', (c) => (body += c));
         req.on('end', () => {
-          let parsed: { thread?: string; text?: string };
+          let parsed: { thread?: string; text?: string; agent?: string };
           try {
             parsed = JSON.parse(body);
           } catch {
@@ -110,6 +119,7 @@ export class WebConnector implements PlatformConnector {
             channelId: 'web',
             text,
             kind: 'dm',
+            ...(parsed.agent ? { agent: parsed.agent } : {}),
           });
           res.writeHead(200, { 'content-type': 'application/json' });
           res.end('{"ok":true}');

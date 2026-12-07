@@ -30,12 +30,15 @@ export class Daemon {
       this.connectors.set('telegram', new TelegramConnector(config.telegram));
     }
     if (config.web) {
-      this.connectors.set('web', new WebConnector(config.web));
+      this.connectors.set('web', new WebConnector(config.web, Object.keys(config.agents)));
     }
+
+    const runners = new Map([['claude-code', runner]]);
 
     this.manager = new SessionManager(
       config.agent,
-      runner,
+      config.agents,
+      runners,
       this.connectors,
       this.store,
       log,

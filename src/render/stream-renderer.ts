@@ -37,7 +37,10 @@ export class StreamRenderer {
     private readonly connector: PlatformConnector,
     private readonly ref: ThreadRef,
     private readonly onError: (err: Error) => void = () => {},
+    /** Agent name shown as a bold header when several agents share a thread. */
+    private readonly label?: string,
   ) {
+    if (label) this.buffer = `**${label}**\n\n`;
     this.throttle = new EditThrottle(
       connector.limits.minEditIntervalMs,
       async (text) => {
@@ -48,7 +51,10 @@ export class StreamRenderer {
   }
 
   async start(): Promise<void> {
-    this.handle = await this.connector.post(this.ref, PLACEHOLDER);
+    const placeholder = this.label
+      ? this.connector.format(`**${this.label}**`) + ` ${PLACEHOLDER}`
+      : PLACEHOLDER;
+    this.handle = await this.connector.post(this.ref, placeholder);
   }
 
   async onEvent(ev: AgentEvent): Promise<void> {

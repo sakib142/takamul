@@ -267,6 +267,41 @@ export const PAGE_HTML = `<!doctype html>
   .cursor { display: inline-block; width: 6px; height: 13px; vertical-align: -2px; background: var(--accent); animation: blink 1.1s steps(2) infinite; }
   @keyframes blink { 50% { opacity: 0; } }
 
+  /* folder picker modal */
+  #fsOverlay {
+    position: fixed; inset: 0; background: rgba(0,0,0,.55); z-index: 50;
+    display: none; align-items: center; justify-content: center;
+  }
+  #fsOverlay.on { display: flex; }
+  #fsModal {
+    width: min(540px, 92vw); max-height: 76vh; display: flex; flex-direction: column;
+    background: var(--panel); border: 1px solid var(--bezel-lit); border-radius: 12px;
+    box-shadow: 0 30px 70px rgba(0,0,0,.6); overflow: hidden;
+  }
+  #fsModal .fs-head {
+    padding: 12px 16px; border-bottom: 1px solid var(--bezel); background: var(--panel-2);
+    font: 700 11px var(--display); letter-spacing: .14em; text-transform: uppercase;
+  }
+  #fsModal .fs-path {
+    padding: 8px 16px; font: 500 11px var(--mono); color: var(--accent2);
+    border-bottom: 1px solid var(--bezel); word-break: break-all;
+    display: flex; gap: 10px; align-items: center;
+  }
+  #fsModal .fs-path button { flex: none; }
+  #fsList { flex: 1; overflow-y: auto; padding: 6px 8px; min-height: 160px; }
+  #fsList .fs-dir {
+    display: flex; gap: 9px; align-items: center; padding: 7px 10px;
+    border-radius: 7px; cursor: pointer; font-size: 13px;
+  }
+  #fsList .fs-dir:hover { background: var(--panel-2); }
+  #fsList .fs-dir .ic { color: var(--faint); }
+  #fsList .fs-dir.repo .ic { color: var(--accent); }
+  #fsModal .fs-foot {
+    display: flex; gap: 8px; padding: 12px 14px; border-top: 1px solid var(--bezel);
+    background: var(--panel-2);
+  }
+  #fsModal .fs-foot .spacer { flex: 1; }
+
   @media (max-width: 760px) {
     .fbody { grid-template-columns: 1fr; }
     .side, .rail { display: none; }
@@ -301,6 +336,19 @@ export const PAGE_HTML = `<!doctype html>
   </aside>
   <div class="main" id="main"></div>
   <aside class="rail" id="rail"></aside>
+</div>
+<div id="fsOverlay">
+  <div id="fsModal">
+    <div class="fs-head">Choose a project folder</div>
+    <div class="fs-path"><button class="ghost" id="fsUp">↑ Up</button><span id="fsPath">roots</span></div>
+    <div id="fsList"></div>
+    <div class="fs-foot">
+      <button class="ghost" id="fsNative" style="display:none">Open Finder dialog…</button>
+      <span class="spacer"></span>
+      <button class="ghost" id="fsCancel">Cancel</button>
+      <button class="key" id="fsUse" style="padding:8px 16px;margin:0">Use this folder</button>
+    </div>
+  </div>
 </div>
 
 <script>
@@ -752,28 +800,128 @@ export const PAGE_HTML = `<!doctype html>
   function fillProjectSelect(sel) {
     if (!sel) return;
     sel.innerHTML = '';
-    var list = projects.projects || [];
-    if (list.length === 0 || (list.length === 1 && projects.default)) { sel.style.display = 'none'; return; }
-    list.forEach(function (p) {
+    var prev = sel.dataset.value || '';
+    (projects.projects || []).forEach(function (p) {
       var o = document.createElement('option');
       o.value = p.name; o.textContent = '▦ ' + p.name; o.title = p.path;
       if (projects.default && p.path === projects.default) o.selected = true;
       sel.appendChild(o);
     });
+    (projects.manual || []).forEach(function (m) {
+      var o = document.createElement('option');
+      o.value = 'path:' + m.path; o.textContent = '▸ ' + m.name; o.title = m.path;
+      sel.appendChild(o);
+    });
+    var browse = document.createElement('option');
+    browse.value = '__browse'; browse.textContent = '⋯ Browse folder…';
+    sel.appendChild(browse);
+    if (prev) sel.value = prev;
+    sel.style.display = 'block';
+    if (!sel.dataset.wired) {
+      sel.dataset.wired = '1';
+      sel.addEventListener('change', function () {
+        if (sel.value === '__browse') {
+          sel.value = sel.dataset.value || sel.options[0].value;
+          openPicker(sel);
+        } else {
+          sel.dataset.value = sel.value;
+        }
+      });
+    }
+    sel.dataset.value = sel.value;
   }
-  function postMessage(thread, text, agent, project) {
+  /** A select value is either a discovered project name or "path:<granted path>". */
+  function projPayload(value) {
+    if (!value || value === '__browse') return {};
+    if (value.indexOf('path:') === 0) return { projectPath: value.slice(5) };
+    return { project: value };
+  }
+  function postMessage(thread, text, agent, projectValue) {
     var sel = $('cAgent'), proj = $('cProject');
+    var pv = projectValue !== undefined
+      ? projectValue
+      : (proj && proj.style.display !== 'none' ? proj.value : undefined);
+    var body = {
+      thread: thread,
+      text: text,
+      agent: agent !== undefined ? agent : (sel && sel.style.display !== 'none' ? sel.value : undefined),
+    };
+    Object.assign(body, projPayload(pv));
     return fetch('/api/message', {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({
-        thread: thread,
-        text: text,
-        agent: agent !== undefined ? agent : (sel && sel.style.display !== 'none' ? sel.value : undefined),
-        project: project !== undefined ? project : (proj && proj.style.display !== 'none' ? proj.value : undefined),
-      }),
+      body: JSON.stringify(body),
     });
   }
+
+  // ---------- folder picker modal ----------
+  var fsTarget = null, fsCwd = null;
+  function openPicker(sel) {
+    fsTarget = sel;
+    $('fsOverlay').classList.add('on');
+    $('fsNative').style.display = (projects.caps && projects.caps.nativePicker) ? '' : 'none';
+    fsLoad(null);
+  }
+  function closePicker() { $('fsOverlay').classList.remove('on'); fsTarget = null; }
+  function fsLoad(path) {
+    fetch('/api/fs' + (path ? '?path=' + encodeURIComponent(path) : ''))
+      .then(function (r) { return r.json(); })
+      .then(function (d) {
+        fsCwd = d.path;
+        $('fsPath').textContent = d.path || 'Choose a starting point';
+        $('fsUp').disabled = !d.parent && !d.path;
+        $('fsUp').onclick = function () { fsLoad(d.parent); };
+        $('fsUse').disabled = !d.path;
+        var list = $('fsList');
+        list.innerHTML = '';
+        d.dirs.forEach(function (dir) {
+          var el = document.createElement('div');
+          el.className = 'fs-dir' + (dir.isRepo ? ' repo' : '');
+          el.innerHTML = '<span class="ic">' + (dir.isRepo ? '▦' : '▸') + '</span>' + esc(dir.name);
+          el.addEventListener('click', function () { fsLoad(dir.path); });
+          list.appendChild(el);
+        });
+        if (!d.dirs.length) list.innerHTML = '<div class="empty">No subfolders.</div>';
+      });
+  }
+  function grantFolder(path) {
+    return fetch('/api/workdir', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ path: path }),
+    }).then(function (r) {
+      if (!r.ok) return r.text().then(function (t) { throw new Error(t); });
+      return r.json();
+    }).then(function (g) {
+      if (!projects.manual) projects.manual = [];
+      if (!projects.manual.some(function (m) { return m.path === g.path; })) {
+        projects.manual.push(g);
+      }
+      if (fsTarget) {
+        fillProjectSelect(fsTarget);
+        fsTarget.value = 'path:' + g.path;
+        fsTarget.dataset.value = fsTarget.value;
+        fsTarget.dispatchEvent(new Event('change'));
+      }
+      closePicker();
+    }).catch(function (e) {
+      $('fsPath').textContent = '✗ ' + e.message;
+    });
+  }
+  $('fsCancel').addEventListener('click', closePicker);
+  $('fsUse').addEventListener('click', function () { if (fsCwd) grantFolder(fsCwd); });
+  $('fsNative').addEventListener('click', function () {
+    $('fsPath').textContent = 'Finder dialog open — choose a folder there…';
+    fetch('/api/pick-native', { method: 'POST' })
+      .then(function (r) { return r.json(); })
+      .then(function (d) {
+        if (d.path) grantFolder(d.path);
+        else $('fsPath').textContent = fsCwd || 'Choose a starting point';
+      });
+  });
+  $('fsOverlay').addEventListener('click', function (e) {
+    if (e.target === $('fsOverlay')) closePicker();
+  });
 
   function wireComposer() {
     var input = $('cText');

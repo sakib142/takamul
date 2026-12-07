@@ -9,10 +9,41 @@ import type {
   SessionSnapshot,
   ThreadRef,
 } from '../core/types.js';
+import { execFile } from 'node:child_process';
+import { existsSync, readdirSync, statSync } from 'node:fs';
+import { homedir } from 'node:os';
+import { basename, join, resolve } from 'node:path';
 import { toTelegramHtml } from '../render/markdown.js';
+import { resolveWorkdir } from '../config/loader.js';
+import type { ExtraWorkdirs } from '../core/extra-workdirs.js';
 import type { ProjectIndex } from '../core/projects.js';
 import { stripHtml, WebThreadStore } from './web-threads.js';
 import { PAGE_HTML } from './web-page.js';
+
+const SKIP_BROWSE = new Set(['node_modules', 'Library', 'Applications']);
+
+/** List browsable subfolders of a directory (used by the picker modal). */
+export function listFolders(dir: string): Array<{ name: string; path: string; isRepo: boolean }> {
+  const out: Array<{ name: string; path: string; isRepo: boolean }> = [];
+  let entries: string[];
+  try {
+    entries = readdirSync(dir);
+  } catch {
+    return out;
+  }
+  for (const name of entries.sort()) {
+    if (name.startsWith('.') || SKIP_BROWSE.has(name)) continue;
+    const p = join(dir, name);
+    try {
+      if (!statSync(p).isDirectory()) continue;
+    } catch {
+      continue;
+    }
+    out.push({ name, path: p, isRepo: existsSync(join(p, '.git')) });
+    if (out.length >= 200) break;
+  }
+  return out;
+}
 
 interface WebThreadRef extends ThreadRef {
   platform: 'web';
@@ -58,11 +89,16 @@ export class WebConnector implements PlatformConnector {
   /** Thread -> when the user last opened it; a finished turn only "holds" until seen. */
   private acked = new Map<string, number>();
 
+  private nativePickInFlight = false;
+
   constructor(
     private readonly config: WebConfig,
     private readonly agents: AgentInfo[] = [],
     private readonly projects?: ProjectIndex,
     private readonly store: WebThreadStore = new WebThreadStore(),
+    /** Live allowlist array shared with ACL/discovery; grants are pushed into it. */
+    private readonly roots: string[] = [],
+    private readonly extras?: ExtraWorkdirs,
   ) {}
 
   setOverviewProvider(p: OverviewProvider): void {
@@ -103,8 +139,92 @@ export class WebConnector implements PlatformConnector {
           JSON.stringify({
             projects: this.projects?.list() ?? [],
             default: this.config.cwd ?? null,
+            manual: this.extras?.list().map((p) => ({ name: basename(p), path: p })) ?? [],
+            caps: { nativePicker: process.platform === 'darwin' },
           }),
         );
+        return;
+      }
+
+      if (req.method === 'GET' && url.pathname === '/api/fs') {
+        const p = url.searchParams.get('path');
+        res.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-store' });
+        if (!p) {
+          const rootSet = [...new Set([...this.roots.map((r) => resolve(r)), homedir()])];
+          res.end(
+            JSON.stringify({
+              path: null,
+              parent: null,
+              dirs: rootSet
+                .filter((r) => existsSync(r))
+                .map((r) => ({ name: r, path: r, isRepo: existsSync(join(r, '.git')) })),
+            }),
+          );
+          return;
+        }
+        const abs = resolve(p);
+        res.end(
+          JSON.stringify({
+            path: abs,
+            parent: abs === '/' ? null : resolve(abs, '..'),
+            dirs: listFolders(abs),
+          }),
+        );
+        return;
+      }
+
+      if (req.method === 'POST' && url.pathname === '/api/workdir') {
+        let body = '';
+        req.on('data', (c) => (body += c));
+        req.on('end', () => {
+          let parsed: { path?: string };
+          try {
+            parsed = JSON.parse(body);
+          } catch {
+            res.writeHead(400).end('bad json');
+            return;
+          }
+          if (!parsed.path || !this.extras) {
+            res.writeHead(400).end('missing path');
+            return;
+          }
+          const granted = this.extras.grant(parsed.path);
+          if (!granted.ok) {
+            res.writeHead(400).end(granted.error);
+            return;
+          }
+          this.extras.mergeInto(this.roots); // effective immediately for ACL//cd/discovery
+          res.writeHead(200, { 'content-type': 'application/json' });
+          res.end(JSON.stringify({ name: basename(granted.path), path: granted.path }));
+        });
+        return;
+      }
+
+      if (req.method === 'POST' && url.pathname === '/api/pick-native') {
+        if (process.platform !== 'darwin') {
+          res.writeHead(501).end('native folder dialog is only available on macOS');
+          return;
+        }
+        if (this.nativePickInFlight) {
+          res.writeHead(409).end('a folder dialog is already open');
+          return;
+        }
+        this.nativePickInFlight = true;
+        const child = execFile(
+          'osascript',
+          ['-e', 'POSIX path of (choose folder with prompt "Choose a project folder for codemux")'],
+          { timeout: 120_000 },
+          (err, stdout) => {
+            this.nativePickInFlight = false;
+            res.writeHead(200, { 'content-type': 'application/json' });
+            if (err || !stdout.trim()) {
+              res.end(JSON.stringify({ canceled: true }));
+              return;
+            }
+            res.end(JSON.stringify({ path: stdout.trim().replace(/\/$/, '') }));
+          },
+        );
+        req.on('close', () => child.kill());
         return;
       }
 
@@ -165,7 +285,13 @@ export class WebConnector implements PlatformConnector {
         let body = '';
         req.on('data', (c) => (body += c));
         req.on('end', () => {
-          let parsed: { thread?: string; text?: string; agent?: string; project?: string };
+          let parsed: {
+            thread?: string;
+            text?: string;
+            agent?: string;
+            project?: string;
+            projectPath?: string;
+          };
           try {
             parsed = JSON.parse(body);
           } catch {
@@ -187,6 +313,15 @@ export class WebConnector implements PlatformConnector {
               res.writeHead(400).end('unknown project');
               return;
             }
+          } else if (parsed.projectPath) {
+            // A raw path is honored only when it already passed through a
+            // grant (or lies inside the configured roots) — fail closed.
+            const r = resolveWorkdir(parsed.projectPath, this.roots);
+            if (!r.ok) {
+              res.writeHead(400).end('folder not granted');
+              return;
+            }
+            cwd = r.path;
           }
 
           const entry = {

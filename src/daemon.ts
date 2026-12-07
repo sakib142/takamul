@@ -7,6 +7,7 @@ import { WebConnector } from './connectors/web.js';
 import { log } from './log.js';
 import { defaultSocketPath, startIpcServer } from './status/ipc.js';
 import { checkAccess } from './core/acl.js';
+import { ExtraWorkdirs } from './core/extra-workdirs.js';
 import { ProjectIndex } from './core/projects.js';
 import { SessionManager } from './core/session-manager.js';
 import { SessionStore } from './core/session-store.js';
@@ -30,6 +31,14 @@ export class Daemon {
     if (config.telegram) {
       this.connectors.set('telegram', new TelegramConnector(config.telegram));
     }
+    // Manual folder grants extend the live allowlist array in place, so
+    // ACL, /cd, and project discovery all honor them without re-wiring.
+    const extras = new ExtraWorkdirs();
+    extras.mergeInto(config.agent.allowedWorkdirs);
+    if (extras.list().length > 0) {
+      log.warn({ granted: extras.list() }, 'manually granted folders are in the allowlist');
+    }
+
     if (config.web) {
       this.connectors.set(
         'web',
@@ -41,6 +50,9 @@ export class Daemon {
             model: def.model,
           })),
           new ProjectIndex(config.agent.allowedWorkdirs),
+          undefined,
+          config.agent.allowedWorkdirs,
+          extras,
         ),
       );
     }

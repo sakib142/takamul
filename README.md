@@ -63,6 +63,12 @@ codemux discovers git repositories under `agent.allowedWorkdirs` (downward only,
 
 Switching only works while the thread is idle, and every directory — picked, defaulted, or `/cd`-ed — is validated against `allowedWorkdirs` (fail closed).
 
+#### Pick any folder manually
+
+The project dropdown's **"⋯ Browse folder…"** entry opens a folder browser served by the daemon — navigate anywhere on the machine and click **Use this folder**. On macOS, **Open Finder dialog…** pops a real native Finder chooser instead. (A browser-style upload picker can't do this job: web pages are never told the filesystem path of a folder you select, only its contents — so the daemon provides the picker.)
+
+A manually chosen folder is an explicit **grant**: it's added to the working-directory allowlist, appears in the dropdown as a `▸` entry, and persists in `~/.local/state/codemux/extra-workdirs.json` (logged at startup). Revoke a grant by deleting its line from that file. Raw paths from the browser are never trusted directly — a path is only accepted for a session if it was granted through the picker or lies inside `allowedWorkdirs`.
+
 ### Slack
 
 1. Create the app at https://api.slack.com/apps with **Create New App → From a manifest**, pasting `examples/slack-app-manifest.json` (Socket Mode enabled, mention + message events, minimal scopes).

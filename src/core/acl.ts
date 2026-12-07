@@ -19,6 +19,14 @@ export function checkAccess(config: Config, msg: IncomingMessage): AclDecision {
   let allowedUsers: string[];
   let mapping: Record<string, { cwd: string }>;
 
+  if (msg.platform === 'web') {
+    // The web UI binds to 127.0.0.1 only; whoever reaches it is the local user.
+    if (!config.web) return { allowed: false, reason: 'web not configured' };
+    const workdir = resolveWorkdir(config.web.cwd, config.agent.allowedWorkdirs);
+    if (!workdir.ok) return { allowed: false, reason: workdir.reason };
+    return { allowed: true, cwd: workdir.path };
+  }
+
   if (msg.platform === 'slack') {
     if (!config.slack) return { allowed: false, reason: 'slack not configured' };
     allowedUsers = config.slack.allowedUserIds;

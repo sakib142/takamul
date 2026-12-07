@@ -3,6 +3,7 @@ import type { Config } from './config/schema.js';
 import { ClaudeCodeRunner } from './agent/claude-code-runner.js';
 import { SlackConnector } from './connectors/slack.js';
 import { TelegramConnector } from './connectors/telegram.js';
+import { WebConnector } from './connectors/web.js';
 import { log } from './log.js';
 import { startStatusServer } from './status/ipc.js';
 import { checkAccess } from './core/acl.js';
@@ -27,6 +28,9 @@ export class Daemon {
     }
     if (config.telegram) {
       this.connectors.set('telegram', new TelegramConnector(config.telegram));
+    }
+    if (config.web) {
+      this.connectors.set('web', new WebConnector(config.web));
     }
 
     this.manager = new SessionManager(

@@ -21,6 +21,12 @@ export const telegramConfigSchema = z.object({
   chats: z.record(z.string(), channelConfigSchema).default({}),
 });
 
+export const webConfigSchema = z.object({
+  /** Local-only chat UI; the server binds to 127.0.0.1. */
+  port: z.number().int().min(1).max(65535).default(8787),
+  cwd: z.string().min(1),
+});
+
 export const agentConfigSchema = z
   .object({
     permissionMode: z
@@ -46,12 +52,14 @@ export const configSchema = z
     agent: agentConfigSchema,
     slack: slackConfigSchema.optional(),
     telegram: telegramConfigSchema.optional(),
+    web: webConfigSchema.optional(),
   })
-  .refine((c) => c.slack || c.telegram, {
-    message: 'configure at least one platform ("slack" and/or "telegram")',
+  .refine((c) => c.slack || c.telegram || c.web, {
+    message: 'configure at least one platform ("slack", "telegram", and/or "web")',
   });
 
 export type ChannelConfig = z.infer<typeof channelConfigSchema>;
+export type WebConfig = z.infer<typeof webConfigSchema>;
 export type SlackConfig = z.infer<typeof slackConfigSchema>;
 export type TelegramConfig = z.infer<typeof telegramConfigSchema>;
 export type AgentConfig = z.infer<typeof agentConfigSchema>;

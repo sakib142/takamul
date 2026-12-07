@@ -120,6 +120,9 @@ export function loadConfig(path?: string): LoadedConfig {
   for (const [id, ch] of Object.entries(config.telegram?.chats ?? {})) {
     mappings.push([`telegram.chats.${id}`, ch.cwd]);
   }
+  if (config.web) {
+    mappings.push(['web.cwd', config.web.cwd]);
+  }
   for (const [label, cwd] of mappings) {
     const r = resolveWorkdir(cwd, config.agent.allowedWorkdirs);
     if (!r.ok) throw new ConfigError(`${label}: ${r.reason}`);

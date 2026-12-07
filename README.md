@@ -39,6 +39,19 @@ codemux start   # run the daemon (foreground)
 codemux status  # see active sessions
 ```
 
+### Local web UI (no tokens needed)
+
+The fastest way to try codemux — or to test a change — is the built-in web connector. It serves a small chat page on `127.0.0.1` and runs through exactly the same pipeline as the real platforms:
+
+```json
+{
+  "agent": { "allowedWorkdirs": ["~/projects"] },
+  "web": { "port": 8787, "cwd": "~/projects/my-app" }
+}
+```
+
+Run `codemux start` and open http://127.0.0.1:8787. Each browser session is its own thread with its own resumable agent session; the page streams tool activity and output live.
+
 ### Slack
 
 1. Create the app at https://api.slack.com/apps with **Create New App → From a manifest**, pasting `examples/slack-app-manifest.json` (Socket Mode enabled, mention + message events, minimal scopes).
@@ -89,7 +102,7 @@ Messages sent while a task is running are queued and delivered as one follow-up 
 
 One process, four parts:
 
-- **Connectors** (`src/connectors/`) speak Slack Socket Mode and Telegram long polling and normalize everything into one message shape. Adding a platform means implementing a ~250-line `PlatformConnector`.
+- **Connectors** (`src/connectors/`) speak Slack Socket Mode, Telegram long polling, and a localhost web UI, normalizing everything into one message shape. Adding a platform means implementing a ~250-line `PlatformConnector`.
 - **Session manager** (`src/core/`) maps every thread to a Claude Code session: one in-flight turn per thread, a global concurrency cap, idle eviction, and durable thread-to-session ids in `~/.local/state/codemux/` so resume survives restarts.
 - **Agent runner** (`src/agent/`) drives Claude Code through `@anthropic-ai/claude-agent-sdk` and reduces its event stream to four event types (session, text, tool, result). Other coding CLIs can be added behind the same `AgentRunner` interface.
 - **Renderer** (`src/render/`) turns that stream into chat messages: throttled edits (≥1.5 s apart, respecting platform rate limits), automatic splitting near the 4000/4096-character caps that never cuts a code fence open, Slack mrkdwn and Telegram HTML conversion with a plain-text fallback.

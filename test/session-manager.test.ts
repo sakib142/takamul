@@ -286,6 +286,33 @@ describe('SessionManager', () => {
     await settle(300);
   });
 
+  it('answers /help with the command list and agent names without starting a turn', async () => {
+    const { connector, runner, manager } = setup({
+      agents: { claude: { runner: 'claude-code' }, reviewer: { runner: 'claude-code' } },
+    });
+    manager.handle(makeMessage({ text: '/help' }));
+    await settle();
+    expect(runner.runCount).toBe(0);
+    const note = connector.calls.find((c) => c.text.includes('In-thread commands'));
+    expect(note).toBeTruthy();
+    for (const cmd of ['stop', '/cd <path-or-project-name>', '/repo <name>', '/help']) {
+      expect(note!.text).toContain(cmd);
+    }
+    expect(note!.text).toContain('claude, reviewer');
+  });
+
+  it('answers /help even mid-turn, without queueing it as a prompt', async () => {
+    const { connector, runner, manager } = setup({ delayMs: 30 });
+    manager.handle(makeMessage({ text: 'long task' }));
+    await settle(5);
+    manager.handle(makeMessage({ text: '/help' }));
+    await settle(10);
+    expect(connector.calls.some((c) => c.text.includes('In-thread commands'))).toBe(true);
+    expect(connector.calls.some((c) => c.text.includes('queued'))).toBe(false);
+    await settle(300);
+    expect(runner.runCount).toBe(1); // /help never reaches the agent
+  });
+
   it('tracks awaitingReply, per-session cost, and run stats', async () => {
     const { manager } = setup({
       script: [

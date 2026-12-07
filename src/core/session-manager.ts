@@ -136,6 +136,11 @@ export class SessionManager {
       return;
     }
 
+    if (rawText === '/help') {
+      this.postHelp(msg, connector);
+      return;
+    }
+
     if (STOP_COMMANDS.has(rawText)) {
       // Bare "stop" halts every agent in the thread.
       this.stopSessions(this.threadSessions(msg.threadKey), connector, msg);
@@ -250,6 +255,21 @@ export class SessionManager {
   }
 
   private pendingCwd = new Map<string, string>();
+
+  /** In-thread `/help`: list the thread commands and the configured agents. */
+  private postHelp(msg: IncomingMessage, connector: PlatformConnector): void {
+    const help = [
+      '🛟 In-thread commands:',
+      '• `stop` — halt every agent in this thread (`<agent>: stop` halts just one)',
+      "• `/cd <path-or-project-name>` — switch this thread's working directory",
+      '• `/repo <name>` — alias for `/cd`',
+      '• `/help` — show this message',
+      `Agents: ${this.agentNames.join(', ')}`,
+    ].join('\n');
+    void connector
+      .post(msg.threadRef, connector.format(help))
+      .catch((err: Error) => this.log.warn({ err: err.message }, 'help reply failed'));
+  }
 
   /**
    * An unaddressed message goes to the default agent — unless another agent

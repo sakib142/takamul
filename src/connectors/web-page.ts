@@ -377,7 +377,11 @@ export const PAGE_HTML = `<!doctype html>
       paintStrip();
       // Re-render only when the data actually changed, and never out from
       // under someone mid-typing — keeps the DOM stable on idle screens.
-      var sig = JSON.stringify([o.threads, o.sessions, o.stats]);
+      var sig = JSON.stringify([
+        o.threads,
+        o.sessions.map(function (s) { var c = Object.assign({}, s); delete c.idleMs; return c; }),
+        o.stats,
+      ]);
       var changed = sig !== lastSig;
       lastSig = sig;
       var ae = document.activeElement;

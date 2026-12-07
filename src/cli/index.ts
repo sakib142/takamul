@@ -1,0 +1,46 @@
+// The shebang is added by the tsup banner at build time.
+import { Command } from 'commander';
+import { cmdInit } from './cmd-init.js';
+import { cmdRun } from './cmd-run.js';
+import { cmdStart } from './cmd-start.js';
+import { cmdStatus } from './cmd-status.js';
+
+const program = new Command();
+
+program
+  .name('codemux')
+  .description(
+    'Local daemon bridging Slack and Telegram threads to live-streaming Claude Code sessions',
+  )
+  .version('0.1.0');
+
+program
+  .command('init')
+  .description('create a config file interactively')
+  .option('-c, --config <path>', 'config file path')
+  .action(cmdInit);
+
+program
+  .command('start')
+  .description('start the daemon (foreground)')
+  .option('-c, --config <path>', 'config file path')
+  .action(cmdStart);
+
+program
+  .command('status')
+  .description('show daemon status and active sessions')
+  .action(cmdStatus);
+
+program
+  .command('run', { hidden: true })
+  .description('debug: run one agent turn without a chat platform')
+  .argument('<prompt>', 'prompt to send')
+  .option('-C, --cwd <dir>', 'working directory')
+  .option('-r, --resume <sessionId>', 'resume a session')
+  .option('-p, --permission-mode <mode>', 'permission mode')
+  .action(cmdRun);
+
+program.parseAsync().catch((err: Error) => {
+  console.error(err.message);
+  process.exit(1);
+});

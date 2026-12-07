@@ -1,0 +1,25 @@
+{
+  "agent": {
+    "permissionMode": "acceptEdits",
+    "maxConcurrentSessions": 3,
+    "idleTimeoutMinutes": 60,
+    "allowedWorkdirs": ["~/projects"]
+  },
+  "slack": {
+    "botToken": "${SLACK_BOT_TOKEN}",
+    "appToken": "${SLACK_APP_TOKEN}",
+    "allowedUserIds": ["U0123ABCDEF"],
+    "channels": {
+      "C0456GHIJKL": { "cwd": "~/projects/my-app" },
+      "*": { "cwd": "~/projects/scratch" }
+    }
+  },
+  "telegram": {
+    "botToken": "${TELEGRAM_BOT_TOKEN}",
+    "allowedUserIds": [123456789],
+    "chats": {
+      "-1001122334455": { "cwd": "~/projects/my-app" },
+      "*": { "cwd": "~/projects/scratch" }
+    }
+  }
+}

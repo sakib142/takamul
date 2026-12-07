@@ -1,0 +1,50 @@
+{
+  "name": "codemux",
+  "version": "0.1.0",
+  "description": "Local daemon that bridges Slack and Telegram threads to live-streaming Claude Code sessions on your machine",
+  "type": "module",
+  "license": "MIT",
+  "bin": {
+    "codemux": "dist/cli.js"
+  },
+  "files": [
+    "dist",
+    "examples",
+    "README.md",
+    "LICENSE"
+  ],
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "build": "tsup",
+    "dev": "tsup --watch",
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit"
+  },
+  "keywords": [
+    "claude-code",
+    "slack",
+    "telegram",
+    "bot",
+    "ai",
+    "coding-agent",
+    "daemon"
+  ],
+  "dependencies": {
+    "@anthropic-ai/claude-agent-sdk": "^0.3.337",
+    "@grammyjs/auto-retry": "^2.0.2",
+    "@slack/bolt": "^5.2.0",
+    "commander": "^15.1.0",
+    "grammy": "^1.48.0",
+    "pino": "^10.4.0",
+    "pino-pretty": "^13.2.0",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@types/node": "^24.19.4",
+    "tsup": "^9.0.0",
+    "typescript": "^7.0.2",
+    "vitest": "^5.1.2"
+  }
+}

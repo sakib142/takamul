@@ -1,0 +1,116 @@
+# codemux
+
+Drive Claude Code from Slack or Telegram. codemux is a small daemon that runs on your own machine: mention the bot in a thread and it spawns a Claude Code session in the project directory you mapped to that channel, streams the agent's progress back into the thread as a live-updating message, and keeps the conversation going — replies in the same thread resume the same session, even after a daemon restart.
+
+Everything runs locally. Your code never leaves your machine, there is no hosted service, no public webhook endpoint, and no tunnel: Slack is connected over Socket Mode (an outbound WebSocket) and Telegram over long polling.
+
+## What it looks like
+
+```
+you      @codemux run the tests and fix whatever fails
+codemux  ▍ working…
+         ⚙︎ Bash: npm test
+         ⚙︎ Edit: src/parser.ts
+         ⚙︎ Bash: npm test
+         Two tests were failing because the date parser ignored
+         timezones. Fixed and all 14 tests pass now.
+         ✓ 48s · $0.12
+you      (in the same thread) now commit that
+codemux  ▍ working…   ← same session, full context kept
+```
+
+## Requirements
+
+- Node.js 20 or newer
+- [Claude Code](https://claude.com/claude-code) installed and logged in (codemux drives it through the Claude Agent SDK, using your existing login)
+- A Slack workspace where you can create an app, a Telegram bot from @BotFather, or both
+
+## Install
+
+```sh
+npm install -g codemux
+```
+
+## Setup
+
+```sh
+codemux init    # interactive: tokens, allowlist, channel-to-directory mapping
+codemux start   # run the daemon (foreground)
+codemux status  # see active sessions
+```
+
+### Slack
+
+1. Create the app at https://api.slack.com/apps with **Create New App → From a manifest**, pasting `examples/slack-app-manifest.json` (Socket Mode enabled, mention + message events, minimal scopes).
+2. Install it to your workspace. You need the bot token (`xoxb-…`) and an app-level token (`xapp-…`) with `connections:write`.
+3. Invite the bot to a channel, map that channel to a project directory in the config, and mention the bot to start a session. Replies inside the thread continue it; DMs to the bot work too.
+
+### Telegram
+
+1. Create a bot with @BotFather and copy the token. For group use, also send `/setprivacy → Disable` so group messages reach the bot.
+2. Get your numeric user id (for example from @userinfobot) and put it in the allowlist.
+3. DM the bot, or mention `@yourbot` in a group. In forum supergroups each topic gets its own independent session.
+
+## Configuration
+
+`~/.config/codemux/config.json` (see `examples/config.example.json`):
+
+```json
+{
+  "agent": {
+    "permissionMode": "acceptEdits",
+    "maxConcurrentSessions": 3,
+    "idleTimeoutMinutes": 60,
+    "allowedWorkdirs": ["~/projects"]
+  },
+  "slack": {
+    "botToken": "${SLACK_BOT_TOKEN}",
+    "appToken": "${SLACK_APP_TOKEN}",
+    "allowedUserIds": ["U0123ABCDEF"],
+    "channels": { "C0456GHIJKL": { "cwd": "~/projects/my-app" } }
+  }
+}
+```
+
+- Secrets can be inlined or referenced as `${ENV_VAR}`.
+- `allowedUserIds` is fail-closed: an empty list means the bot answers no one, and messages from anyone not on the list are silently ignored.
+- Every mapped directory must live inside `allowedWorkdirs`.
+- `permissionMode` follows Claude Code's modes. The default `acceptEdits` auto-approves file edits in the mapped directory; `bypassPermissions` additionally requires `"dangerouslyAllowAll": true` and is logged loudly.
+
+## In-thread commands
+
+| Message | Effect |
+|---|---|
+| `stop` or `/stop` | abort the running task in this thread and clear its queue |
+
+Messages sent while a task is running are queued and delivered as one follow-up prompt when it finishes.
+
+## How it works
+
+One process, four parts:
+
+- **Connectors** (`src/connectors/`) speak Slack Socket Mode and Telegram long polling and normalize everything into one message shape. Adding a platform means implementing a ~250-line `PlatformConnector`.
+- **Session manager** (`src/core/`) maps every thread to a Claude Code session: one in-flight turn per thread, a global concurrency cap, idle eviction, and durable thread-to-session ids in `~/.local/state/codemux/` so resume survives restarts.
+- **Agent runner** (`src/agent/`) drives Claude Code through `@anthropic-ai/claude-agent-sdk` and reduces its event stream to four event types (session, text, tool, result). Other coding CLIs can be added behind the same `AgentRunner` interface.
+- **Renderer** (`src/render/`) turns that stream into chat messages: throttled edits (≥1.5 s apart, respecting platform rate limits), automatic splitting near the 4000/4096-character caps that never cuts a code fence open, Slack mrkdwn and Telegram HTML conversion with a plain-text fallback.
+
+## Limitations
+
+- **Microsoft Teams is not supported yet.** Bot Framework requires a public HTTPS endpoint, which conflicts with the local-first design; a relay-based connector is planned.
+- In plain (non-forum) Telegram groups the whole chat shares one session; use forum topics for parallel sessions.
+- Interactive permission prompts cannot be answered from chat yet, which is why `acceptEdits` is the default mode; approval buttons are planned.
+- Windows is untested; use WSL2.
+
+## Development
+
+```sh
+npm install
+npm test            # vitest: renderer, session manager, markdown, config
+npm run typecheck
+npm run build       # tsup -> dist/cli.js
+node dist/cli.js run -C /some/dir "prompt"   # hidden debug command, no chat needed
+```
+
+## License
+
+MIT

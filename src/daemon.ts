@@ -1,0 +1,87 @@
+import type { Server } from 'node:net';
+import type { Config } from './config/schema.js';
+import { ClaudeCodeRunner } from './agent/claude-code-runner.js';
+import { SlackConnector } from './connectors/slack.js';
+import { TelegramConnector } from './connectors/telegram.js';
+import { log } from './log.js';
+import { startStatusServer } from './status/ipc.js';
+import { checkAccess } from './core/acl.js';
+import { SessionManager } from './core/session-manager.js';
+import { SessionStore } from './core/session-store.js';
+import type { DaemonStatus, IncomingMessage, PlatformConnector } from './core/types.js';
+
+/** Composition root: wires config, connectors, the agent runner, and sessions. */
+export class Daemon {
+  private connectors = new Map<string, PlatformConnector>();
+  private manager: SessionManager;
+  private store: SessionStore;
+  private statusServer: Server | null = null;
+  private startedAt = Date.now();
+
+  constructor(private readonly config: Config) {
+    this.store = new SessionStore();
+    const runner = new ClaudeCodeRunner();
+
+    if (config.slack) {
+      this.connectors.set('slack', new SlackConnector(config.slack));
+    }
+    if (config.telegram) {
+      this.connectors.set('telegram', new TelegramConnector(config.telegram));
+    }
+
+    this.manager = new SessionManager(
+      config.agent,
+      runner,
+      this.connectors,
+      this.store,
+      log,
+      (msg) => {
+        // ACL ran before handle(), so this lookup cannot fail; recompute to
+        // keep SessionManager free of config knowledge.
+        const decision = checkAccess(this.config, msg);
+        if (!decision.allowed || !decision.cwd) {
+          throw new Error(`cwd resolution failed for ${msg.threadKey}`);
+        }
+        return decision.cwd;
+      },
+    );
+  }
+
+  async start(): Promise<void> {
+    await new ClaudeCodeRunner().preflight();
+
+    const onMessage = (msg: IncomingMessage): void => {
+      const decision = checkAccess(this.config, msg);
+      if (!decision.allowed) {
+        log.debug({ threadKey: msg.threadKey, reason: decision.reason }, 'dropped message');
+        return;
+      }
+      this.manager.handle(msg);
+    };
+
+    for (const [name, connector] of this.connectors) {
+      await connector.start(onMessage);
+      log.info({ platform: name }, 'connector started');
+    }
+
+    this.manager.startIdleGc();
+    this.statusServer = startStatusServer(() => this.status());
+    log.info({ platforms: [...this.connectors.keys()] }, 'codemux daemon ready');
+  }
+
+  status(): DaemonStatus {
+    return {
+      pid: process.pid,
+      uptimeMs: Date.now() - this.startedAt,
+      platforms: [...this.connectors.keys()],
+      sessions: this.manager.snapshot(),
+    };
+  }
+
+  async stop(): Promise<void> {
+    log.info('shutting down…');
+    await this.manager.shutdown();
+    await Promise.allSettled([...this.connectors.values()].map((c) => c.stop()));
+    this.statusServer?.close();
+  }
+}

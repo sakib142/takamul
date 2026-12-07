@@ -122,6 +122,17 @@ export interface SessionSnapshot {
   claudeSessionId?: string;
   idleMs: number;
   queuedMessages: number;
+  /** A turn finished and no user message has arrived since ("needs you"). */
+  awaitingReply: boolean;
+  /** Cumulative cost and completed turns for this session (daemon lifetime). */
+  costUsd: number;
+  turns: number;
+}
+
+/** Daemon-lifetime totals (since start — not calendar-day). */
+export interface RunStats {
+  spendUsd: number;
+  turnsCompleted: number;
 }
 
 export interface DaemonStatus {

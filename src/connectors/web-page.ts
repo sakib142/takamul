@@ -1,4 +1,8 @@
-/** The single-page chat UI served by the web connector. Self-contained except Google Fonts. */
+/**
+ * The Mission Console SPA served by the web connector. Self-contained except
+ * Google Fonts. Vanilla JS over the daemon's APIs: /api/overview, /api/agents,
+ * /api/projects, /api/history, /api/message, /api/events (SSE).
+ */
 export const PAGE_HTML = `<!doctype html>
 <html lang="en">
 <head>
@@ -13,7 +17,9 @@ export const PAGE_HTML = `<!doctype html>
     --bezel: #28405C; --bezel-lit: #3A5A80;
     --text: #E8EEF7; --muted: #7E92AC; --faint: #51647E;
     --accent: #FFB454; --accent-dim: #FFB45426;
-    --ok: #7FE8C3; --alert: #FF6B35; --alert-line: #FF6B3555;
+    --accent2: #9BC4E8; --accent2-dim: #9BC4E822;
+    --ok: #7FE8C3; --ok-dim: #7FE8C31f;
+    --alert: #FF6B35; --alert-dim: #FF6B3522; --alert-line: #FF6B3555;
     --on-accent: var(--ground-deep);
     --display: "Chakra Petch", "Trebuchet MS", sans-serif;
     --body: "IBM Plex Sans", -apple-system, "Segoe UI", sans-serif;
@@ -25,7 +31,9 @@ export const PAGE_HTML = `<!doctype html>
     --bezel: #1E4433; --bezel-lit: #2E5C46;
     --text: #E9F4EC; --muted: #8FAE9C; --faint: #5B7C6A;
     --accent: #53E39B; --accent-dim: #53E39B22;
-    --ok: #C6F65F; --alert: #FF7A5C; --alert-line: #FF7A5C55;
+    --accent2: #C8A6FF; --accent2-dim: #C8A6FF22;
+    --ok: #C6F65F; --ok-dim: #C6F65F1f;
+    --alert: #FF7A5C; --alert-dim: #FF7A5C22; --alert-line: #FF7A5C55;
     --display: Rajdhani, "Trebuchet MS", sans-serif;
     --body: Manrope, -apple-system, "Segoe UI", sans-serif;
     --mono: "Fira Code", ui-monospace, Menlo, monospace;
@@ -36,111 +44,273 @@ export const PAGE_HTML = `<!doctype html>
     --bezel: #C8C1AD; --bezel-lit: #AFA68D;
     --text: #212B38; --muted: #5C6878; --faint: #8B94A2;
     --accent: #1F5EDC; --accent-dim: #1F5EDC1f;
-    --ok: #168A5E; --alert: #E25822; --alert-line: #E2582255;
+    --accent2: #0E8A80; --accent2-dim: #0E8A8022;
+    --ok: #168A5E; --ok-dim: #168A5E1f;
+    --alert: #E25822; --alert-dim: #E2582222; --alert-line: #E2582255;
     --on-accent: #FFFFFF;
     --display: Oxanium, "Trebuchet MS", sans-serif;
     --body: "Red Hat Text", -apple-system, "Segoe UI", sans-serif;
     --mono: "Red Hat Mono", ui-monospace, Menlo, monospace;
   }
   * { box-sizing: border-box; }
+  html, body { height: 100%; }
   body {
     margin: 0; background: var(--ground); color: var(--text);
-    font: 15px/1.5 var(--body);
-    display: flex; flex-direction: column; height: 100vh;
+    font: 14px/1.5 var(--body);
+    display: flex; flex-direction: column;
   }
-  header {
-    padding: 10px 16px; background: var(--ground-deep);
-    border-bottom: 1px solid var(--bezel);
-    display: flex; align-items: center; gap: 12px;
+
+  .lamp { width: 8px; height: 8px; border-radius: 99px; flex: none; background: var(--faint); }
+  .lamp.ok { background: var(--ok); box-shadow: 0 0 7px var(--ok); }
+  .lamp.busy { background: var(--accent); box-shadow: 0 0 8px var(--accent); animation: pulse 2s ease-in-out infinite; }
+  @keyframes pulse { 50% { opacity: .55; } }
+  @media (prefers-reduced-motion: reduce) { .lamp.busy, .cursor { animation: none !important; } }
+
+  /* ---------- mission strip ---------- */
+  .mstrip {
+    display: flex; align-items: center; gap: 18px; flex: none;
+    background: var(--ground-deep); border-bottom: 1px solid var(--bezel);
+    padding: 9px 16px;
   }
-  header h1 {
-    font: 700 14px var(--display); margin: 0;
-    letter-spacing: .08em; text-transform: uppercase;
+  .mstrip .brand { display: flex; align-items: center; gap: 8px; font: 700 13px var(--display); letter-spacing: .1em; }
+  .mstrip .brand .gem { color: var(--accent); }
+  .mstrip .ind { display: flex; align-items: center; gap: 7px; font: 500 10px var(--mono); letter-spacing: .1em; color: var(--muted); white-space: nowrap; }
+  .mstrip .clock { margin-left: auto; font: 700 12px var(--mono); color: var(--accent); letter-spacing: .06em; white-space: nowrap; }
+  .mstrip .clock .lbl { color: var(--faint); font-weight: 400; margin-right: 6px; }
+  .mstrip #skin {
+    background: var(--panel-2); color: var(--accent); border: 1px solid var(--bezel);
+    border-radius: 6px; padding: 4px 11px; cursor: pointer;
+    font: 700 10px var(--display); letter-spacing: .1em; text-transform: uppercase;
   }
-  header h1::before { content: "◆ "; color: var(--accent); }
-  header .thread { color: var(--faint); font: 400 11px var(--mono); flex: 1; }
-  header button {
-    background: var(--panel-2); color: var(--text);
-    border: 1px solid var(--bezel); border-radius: 7px;
-    padding: 5px 12px; font: 600 11px var(--display);
-    letter-spacing: .08em; text-transform: uppercase; cursor: pointer;
+
+  /* ---------- layout ---------- */
+  .fbody { flex: 1; display: grid; grid-template-columns: 200px 1fr 240px; min-height: 0; }
+  .side { background: var(--ground-deep); border-right: 1px solid var(--bezel); display: flex; flex-direction: column; padding: 12px 9px; }
+  .nav { display: flex; flex-direction: column; gap: 3px; }
+  .nav a {
+    display: flex; align-items: center; gap: 9px; color: var(--muted); text-decoration: none;
+    padding: 8px 11px; border-radius: 7px; font: 600 11px var(--display);
+    letter-spacing: .12em; text-transform: uppercase; border: 1px solid transparent;
   }
-  header button:hover { border-color: var(--bezel-lit); }
-  header button:focus-visible, form button:focus-visible, select:focus-visible, textarea:focus-visible {
-    outline: 2px solid var(--accent); outline-offset: 1px;
+  .nav a:hover { color: var(--text); background: var(--panel); }
+  .nav a.cur { color: var(--accent); background: var(--panel); border-color: var(--bezel); box-shadow: inset 2px 0 0 var(--accent); }
+  .nav a.off { opacity: .4; cursor: default; }
+  .nav a .badge { margin-left: auto; font: 700 10px var(--mono); background: var(--accent-dim); color: var(--accent); border-radius: 5px; padding: 1px 6px; }
+  .side .spacer { flex: 1; }
+  .key {
+    display: flex; justify-content: center; align-items: center; gap: 6px;
+    font: 700 11px var(--display); letter-spacing: .1em; text-transform: uppercase;
+    border-radius: 8px; padding: 10px 0; cursor: pointer;
+    background: var(--accent); color: var(--on-accent); border: 0;
   }
-  header #skin { color: var(--accent); }
-  #log { flex: 1; overflow-y: auto; padding: 16px; }
-  .msg { max-width: 820px; margin: 0 auto 12px; padding: 10px 14px; border-radius: 10px; }
-  .msg.user {
+  .key:hover { filter: brightness(1.08); }
+  .main { display: flex; flex-direction: column; min-width: 0; background: var(--panel); }
+  .rail { border-left: 1px solid var(--bezel); background: var(--ground-deep); padding: 14px 12px; display: flex; flex-direction: column; gap: 18px; overflow-y: auto; }
+  .rail h3 { margin: 0 0 9px; font: 700 10px var(--display); letter-spacing: .2em; color: var(--faint); }
+  .station {
+    background: var(--panel); border: 1px solid var(--bezel); border-radius: 9px;
+    padding: 9px 11px; margin-bottom: 7px;
+    display: grid; grid-template-columns: auto 1fr auto; gap: 2px 10px; align-items: center;
+  }
+  .plate {
+    grid-row: span 2; width: 34px; height: 34px; border-radius: 8px;
+    display: grid; place-items: center; font: 700 9px var(--display); color: var(--on-accent);
+  }
+  .plate.a0 { background: var(--accent); }
+  .plate.a1 { background: var(--accent2); }
+  .station .nm { font: 600 12px var(--display); letter-spacing: .04em; text-transform: uppercase; }
+  .station .md { grid-column: 2 / 4; font: 400 9.5px var(--mono); color: var(--faint); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .tlm { display: flex; gap: 8px; align-items: baseline; padding: 6px 2px; border-bottom: 1px solid var(--panel-2); font-size: 12px; cursor: pointer; }
+  .tlm:last-child { border-bottom: 0; }
+  .tlm:hover .t { color: var(--text); }
+  .tlm .st { font: 700 8.5px var(--mono); border-radius: 4px; padding: 1.5px 6px; flex: none; letter-spacing: .08em; }
+  .st-running { color: var(--ok); background: var(--ok-dim); }
+  .st-hold { color: var(--alert); background: var(--alert-dim); }
+  .st-waiting { color: var(--muted); background: var(--panel-2); }
+  .st-done { color: var(--muted); background: var(--panel-2); }
+  .tlm .t { color: var(--muted); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+  /* ---------- topbar + screens ---------- */
+  .topbar { display: flex; align-items: center; gap: 10px; padding: 10px 16px; border-bottom: 1px solid var(--bezel); background: var(--panel-2); min-height: 49px; }
+  .crumb { font: 700 12px var(--display); letter-spacing: .1em; text-transform: uppercase; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .chip { font: 500 10.5px var(--mono); color: var(--accent2); background: var(--accent2-dim); border: 1px solid var(--bezel); border-radius: 6px; padding: 3px 9px; white-space: nowrap; }
+  .topbar .right { margin-left: auto; display: flex; gap: 8px; align-items: center; }
+  .ghost {
+    font: 600 10px var(--display); letter-spacing: .1em; text-transform: uppercase;
+    color: var(--muted); background: var(--ground); border: 1px solid var(--bezel-lit);
+    border-radius: 7px; padding: 6px 12px; cursor: pointer;
+  }
+  .ghost:hover { color: var(--text); }
+  .ghost.stop { color: var(--alert); border-color: var(--alert-line); }
+  .ghost.stop:hover { color: #fff; background: var(--alert); }
+  .content { flex: 1; overflow-y: auto; padding: 18px; }
+  .sect { margin: 18px 0 8px; font: 700 10px var(--display); letter-spacing: .2em; color: var(--faint); }
+  .sect:first-child { margin-top: 0; }
+
+  /* workbench */
+  .gauges { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; }
+  .gauge { display: flex; align-items: center; gap: 11px; background: var(--ground); border: 1px solid var(--bezel); border-radius: 10px; padding: 10px 12px; }
+  .gauge svg { flex: none; }
+  .gauge circle.track { stroke: var(--panel-3); }
+  .gauge .v { font: 700 16px var(--display); font-variant-numeric: tabular-nums; line-height: 1.15; }
+  .gauge .k { color: var(--faint); font: 600 8.5px var(--display); letter-spacing: .14em; }
+  .alert-card {
+    display: flex; align-items: center; gap: 12px; overflow: hidden;
+    background: var(--ground); border: 1px solid var(--alert-line); border-radius: 10px;
+    padding: 0 12px 0 0; margin-bottom: 8px;
+  }
+  .alert-card .hz { align-self: stretch; width: 12px; flex: none; background: repeating-linear-gradient(-45deg, var(--alert) 0 6px, var(--ground-deep) 6px 12px); }
+  .alert-card .t { padding: 10px 0; min-width: 0; }
+  .alert-card .t .lbl { font: 700 8.5px var(--display); letter-spacing: .18em; color: var(--alert); }
+  .alert-card .t b { display: block; font-size: 13px; }
+  .alert-card .t .d { color: var(--muted); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .alert-card .ghost { flex: none; }
+  .slist { border: 1px solid var(--bezel); border-radius: 10px; overflow: hidden; }
+  .srow {
+    display: grid; grid-template-columns: minmax(130px, 1fr) auto 2fr auto auto; gap: 12px; align-items: center;
+    padding: 9px 13px; background: var(--ground); border-bottom: 1px solid var(--panel-2);
+    font-size: 12.5px; cursor: pointer;
+  }
+  .srow:last-child { border-bottom: 0; }
+  .srow:hover { background: var(--panel-2); }
+  .srow .nm { font: 600 12.5px var(--display); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .srow .last { color: var(--muted); font-size: 11.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .srow .cost { font: 500 10.5px var(--mono); color: var(--faint); }
+  .pill { font: 700 8.5px var(--display); letter-spacing: .12em; border-radius: 5px; padding: 3px 8px; white-space: nowrap; }
+  .minis { display: flex; }
+  .minis .plate { width: 17px; height: 17px; border-radius: 5px; font-size: 6.5px; grid-row: auto; border: 2px solid var(--ground); margin-left: -5px; }
+  .minis .plate:first-child { margin-left: 0; }
+  .empty { color: var(--faint); font-size: 12.5px; padding: 14px 4px; }
+
+  /* board */
+  .board { display: grid; grid-template-columns: repeat(4, minmax(160px, 1fr)); gap: 10px; align-items: start; }
+  .col h4 { margin: 0 0 2px; font: 700 10px var(--display); letter-spacing: .16em; display: flex; gap: 7px; align-items: center; }
+  .col .colsub { font: 400 9.5px var(--mono); color: var(--faint); margin: 0 0 9px; }
+  .col h4 .n { font: 700 9.5px var(--mono); background: var(--panel-2); border-radius: 5px; padding: 0 6px; }
+  .c-run h4 { color: var(--ok); } .c-hold h4 { color: var(--alert); } .c-pad h4 { color: var(--accent2); } .c-done h4 { color: var(--muted); }
+  .card { background: var(--ground); border: 1px solid var(--bezel); border-radius: 9px; padding: 10px 11px; margin-bottom: 9px; cursor: pointer; }
+  .card:hover { border-color: var(--bezel-lit); }
+  .card.running { border-left: 3px solid var(--ok); }
+  .card.hold { border-left: 3px solid var(--alert); }
+  .card.waiting { border-left: 3px solid var(--accent2); }
+  .card .cn { font: 600 12.5px var(--display); margin-bottom: 1px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .card .cid { font: 400 9px var(--mono); color: var(--faint); }
+  .card .note { font-size: 11px; color: var(--muted); margin-top: 6px; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+  .card .meta { display: flex; align-items: center; gap: 7px; margin-top: 8px; }
+  .card .meta .cost { margin-left: auto; font: 500 9.5px var(--mono); color: var(--faint); }
+
+  /* chat */
+  .chatlog { flex: 1; overflow-y: auto; padding: 16px; display: flex; flex-direction: column; gap: 12px; }
+  .msg { max-width: 860px; width: 100%; margin: 0 auto; }
+  .msg .bubble { padding: 10px 14px; border-radius: 10px; }
+  .msg.user .bubble {
     background: var(--panel-3); border: 1px solid var(--bezel-lit);
-    margin-left: auto; margin-right: 0; max-width: 60%;
-    border-radius: 10px 10px 3px 10px;
+    margin-left: 22%; border-radius: 10px 10px 3px 10px;
   }
-  .msg.bot {
-    background: var(--panel); border: 1px solid var(--bezel);
-    border-left: 3px solid var(--accent);
-    border-radius: 3px 10px 10px 10px;
+  .msg.bot .bubble {
+    background: var(--ground); border: 1px solid var(--bezel);
+    border-left: 3px solid var(--accent); border-radius: 3px 10px 10px 10px;
   }
-  .msg b { font-family: var(--display); letter-spacing: .04em; }
-  .msg.bot > b:first-child { color: var(--accent); text-transform: uppercase; font-size: 13px; }
-  .msg pre {
-    background: var(--ground-deep); border: 1px solid var(--bezel); border-radius: 8px;
-    padding: 10px; overflow-x: auto; font-size: 13px;
+  .msg.bot.a1 .bubble { border-left-color: var(--accent2); }
+  .mhead { display: flex; gap: 8px; align-items: baseline; margin-bottom: 5px; }
+  .mhead .who { font: 700 11.5px var(--display); letter-spacing: .08em; text-transform: uppercase; color: var(--accent); }
+  .msg.a1 .mhead .who { color: var(--accent2); }
+  .mhead .md { font: 400 9.5px var(--mono); color: var(--faint); }
+  .ln { min-height: 6px; }
+  .tool { font: 400 11.5px var(--mono); color: var(--muted); }
+  .tool .ti { color: var(--accent); opacity: .75; }
+  .mfoot { margin-top: 8px; padding-top: 7px; border-top: 1px dashed var(--bezel); font: 500 11px var(--mono); letter-spacing: .03em; }
+  .mfoot.ok { color: var(--ok); } .mfoot.err { color: var(--alert); } .mfoot.sys { color: var(--muted); }
+  .relay {
+    width: fit-content; max-width: 92%; margin: 0 auto;
+    display: flex; align-items: center; gap: 9px;
+    border: 1px solid var(--bezel); border-radius: 8px;
+    background: linear-gradient(90deg, var(--accent-dim), transparent 35%, transparent 65%, var(--accent2-dim));
+    padding: 7px 14px; font-size: 12px; color: var(--muted);
   }
-  .msg code { font-family: var(--mono); font-size: 13px; }
+  .relay .hand { font: 700 8.5px var(--display); letter-spacing: .18em; color: var(--accent); border: 1px solid var(--bezel); border-radius: 4px; padding: 1px 6px; flex: none; background: var(--ground-deep); }
+  .relay .from { font: 700 11px var(--display); letter-spacing: .05em; text-transform: uppercase; color: var(--accent); }
+  .relay .body { min-width: 0; }
+  .msg pre, .relay pre { background: var(--ground-deep); border: 1px solid var(--bezel); border-radius: 8px; padding: 10px; overflow-x: auto; font-size: 12.5px; }
+  .msg code, .relay code { font-family: var(--mono); font-size: 12.5px; }
   .msg a { color: var(--accent); }
-  form {
-    position: relative;
-    display: flex; gap: 8px; padding: 12px 16px; background: var(--ground-deep);
-    border-top: 1px solid var(--bezel);
+
+  /* composer */
+  .composer { position: relative; border-top: 1px solid var(--bezel); background: var(--ground-deep); padding: 10px 14px; display: flex; gap: 8px; align-items: center; flex: none; }
+  .composer select {
+    background: var(--ground); color: var(--text); border: 1px solid var(--bezel);
+    border-radius: 7px; padding: 8px; font: 600 11px var(--display); max-width: 160px;
   }
-  textarea {
+  .composer textarea, .composer input[type=text] {
     flex: 1; resize: none; background: var(--ground); color: var(--text);
-    border: 1px solid var(--bezel); border-radius: 8px; padding: 10px 12px;
-    font: 14px var(--mono); height: 44px;
+    border: 1px solid var(--bezel); border-radius: 8px; padding: 9px 12px;
+    font: 13px var(--mono); height: 40px; min-width: 60px;
   }
-  form > button {
+  .composer .send {
     background: var(--accent); color: var(--on-accent); border: 0; border-radius: 8px;
-    padding: 0 18px; font: 700 12px var(--display);
+    padding: 0 16px; height: 40px; font: 700 11px var(--display);
     letter-spacing: .1em; text-transform: uppercase; cursor: pointer;
   }
-  form > button:hover { filter: brightness(1.08); }
-  select {
-    background: var(--ground); color: var(--text); border: 1px solid var(--bezel);
-    border-radius: 8px; padding: 0 10px; font: 600 12px var(--display); display: none;
-  }
-  header select { display: none; padding: 4px 8px; font-size: 11.5px; max-width: 220px; }
+  textarea:focus-visible, select:focus-visible, button:focus-visible, input:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
   #mention {
-    position: absolute; bottom: calc(100% + 6px); left: 110px;
+    position: absolute; bottom: calc(100% + 6px); left: 100px;
     background: var(--panel-2); border: 1px solid var(--bezel-lit); border-radius: 8px;
-    min-width: 180px; display: none; overflow: hidden;
-    box-shadow: 0 6px 20px rgba(0,0,0,0.45);
+    min-width: 170px; display: none; overflow: hidden; box-shadow: 0 8px 24px rgba(0,0,0,.45);
   }
-  #mention .item { padding: 7px 14px; cursor: pointer; font: 600 13px var(--display); }
+  #mention .item { padding: 7px 13px; cursor: pointer; font: 600 12.5px var(--display); }
   #mention .item.sel { background: var(--accent-dim); color: var(--accent); }
-  #mention .hint { padding: 4px 14px 6px; color: var(--faint); font: 400 10.5px var(--mono); }
+  #mention .hint { padding: 4px 13px 6px; color: var(--faint); font: 400 10px var(--mono); }
+  .shortcuts { display: none; gap: 7px; padding: 8px 12px 0; overflow-x: auto; background: var(--ground-deep); }
+  .sc { flex: none; font: 600 10.5px var(--mono); color: var(--muted); background: var(--panel-2); border: 1px solid var(--bezel); border-radius: 7px; padding: 5px 11px; cursor: pointer; }
+  .sc.stop { color: var(--alert); border-color: var(--alert-line); }
+
+  .cursor { display: inline-block; width: 6px; height: 13px; vertical-align: -2px; background: var(--accent); animation: blink 1.1s steps(2) infinite; }
+  @keyframes blink { 50% { opacity: 0; } }
+
+  @media (max-width: 760px) {
+    .fbody { grid-template-columns: 1fr; }
+    .side, .rail { display: none; }
+    .mstrip { gap: 10px; }
+    .mstrip .ind.hidesm { display: none; }
+    .shortcuts { display: flex; }
+    .gauges { grid-template-columns: repeat(2, 1fr); }
+    .board { grid-template-columns: 1fr 1fr; }
+    .msg.user .bubble { margin-left: 8%; }
+  }
 </style>
 </head>
 <body>
-<header>
-  <h1>codemux</h1>
-  <span class="thread" id="threadLabel"></span>
-  <select id="project" title="Project folder for this session" style="display:none"></select>
-  <button id="skin" type="button" title="Switch color theme">Amber</button>
-  <button id="newSession" type="button">New session</button>
-</header>
-<div id="log"></div>
-<form id="form">
-  <div id="mention"></div>
-  <select id="agent" title="Which agent to address"></select>
-  <textarea id="input" placeholder="Message the agent… (Enter to send, Shift+Enter for newline)"></textarea>
-  <button type="submit">Send</button>
-</form>
+<div class="mstrip">
+  <span class="brand"><span class="gem">◆</span>CODEMUX</span>
+  <span class="ind"><span class="lamp ok" id="sysLamp"></span><span id="sysTxt">SYS NOMINAL</span></span>
+  <span class="ind hidesm" id="linkInd"><span class="lamp ok"></span>LINK · WEB</span>
+  <span class="ind" id="crewInd"><span class="lamp" id="crewLamp"></span><span id="crewTxt">CREW</span></span>
+  <button id="skin" type="button" title="Switch color theme">amber</button>
+  <span class="clock"><span class="lbl">MISSION CLOCK</span><span id="clock">T+ --:--:--</span></span>
+</div>
+<div class="fbody">
+  <aside class="side">
+    <nav class="nav">
+      <a href="#/work" data-r="work"><span>▦</span>Workbench</a>
+      <a href="#/board" data-r="board"><span>◉</span>Sessions<span class="badge" id="navBadge" style="display:none">0</span></a>
+      <a href="#/crew" data-r="crew"><span>⬡</span>Crew</a>
+      <a class="off" title="Coming soon"><span>⏱</span>Schedules</a>
+    </nav>
+    <div class="spacer"></div>
+    <button class="key" id="newSession">＋ New session</button>
+  </aside>
+  <div class="main" id="main"></div>
+  <aside class="rail" id="rail"></aside>
+</div>
+
 <script>
-  // Theme toggle: cycles the three liveries, remembered across visits.
-  const SKINS = ['amber', 'aurora', 'daybreak'];
-  const skinBtn = document.getElementById('skin');
+(function () {
+  'use strict';
+  var $ = function (id) { return document.getElementById(id); };
+
+  // ---------- skins ----------
+  var SKINS = ['amber', 'aurora', 'daybreak'];
+  var skinBtn = $('skin');
   function applySkin(name) {
     if (name === 'amber') delete document.documentElement.dataset.skin;
     else document.documentElement.dataset.skin = name;
@@ -148,189 +318,534 @@ export const PAGE_HTML = `<!doctype html>
     localStorage.setItem('codemux-skin', name);
   }
   applySkin(localStorage.getItem('codemux-skin') || 'amber');
-  skinBtn.addEventListener('click', () => {
-    const cur = localStorage.getItem('codemux-skin') || 'amber';
+  skinBtn.addEventListener('click', function () {
+    var cur = localStorage.getItem('codemux-skin') || 'amber';
     applySkin(SKINS[(SKINS.indexOf(cur) + 1) % SKINS.length]);
   });
 
-  let thread = sessionStorage.getItem('codemux-thread')
-    || ('t' + Date.now().toString(36));
-  sessionStorage.setItem('codemux-thread', thread);
+  // ---------- shared state ----------
+  var ov = null;               // /api/overview payload
+  var agentNames = [];
+  var projects = { projects: [], default: null };
+  var route = { name: 'work', thread: null };
+  var chat = { roles: {}, els: {} }; // per open session screen
 
-  const log = document.getElementById('log');
-  const label = document.getElementById('threadLabel');
-  label.textContent = 'session ' + thread;
+  function esc(s) {
+    return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  }
+  function agentIdx(name) {
+    var i = agentNames.indexOf(name);
+    return i < 0 ? 0 : i % 2;
+  }
+  function fmtClock(ms) {
+    var s = Math.floor(ms / 1000);
+    var h = String(Math.floor(s / 3600)).padStart(2, '0');
+    var m = String(Math.floor((s % 3600) / 60)).padStart(2, '0');
+    var ss = String(s % 60).padStart(2, '0');
+    return 'T+ ' + h + ':' + m + ':' + ss;
+  }
+  function fmtAgo(ms) {
+    var s = Math.floor(ms / 1000);
+    if (s < 60) return s + 's ago';
+    if (s < 3600) return Math.floor(s / 60) + 'm ago';
+    return Math.floor(s / 3600) + 'h ago';
+  }
 
-  function msgEl(id) {
-    let el = document.getElementById('m' + id);
+  // ---------- mission strip ----------
+  var uptimeBase = 0, uptimeAt = Date.now();
+  setInterval(function () {
+    if (uptimeBase) $('clock').textContent = fmtClock(uptimeBase + (Date.now() - uptimeAt));
+  }, 1000);
+
+  function paintStrip() {
+    if (!ov) return;
+    uptimeBase = ov.uptimeMs; uptimeAt = Date.now();
+    var busy = ov.sessions.some(function (s) { return s.state === 'running'; });
+    var crewLamp = $('crewLamp');
+    crewLamp.className = 'lamp ' + (busy ? 'busy' : 'ok');
+    $('crewTxt').textContent = 'CREW ' + ov.agents.length + '/' + ov.agents.length + (busy ? ' · WORKING' : '');
+    var holds = ov.threads.filter(function (t) { return t.state === 'hold'; }).length;
+    var badge = $('navBadge');
+    badge.style.display = holds > 0 ? '' : 'none';
+    badge.textContent = holds;
+  }
+
+  // ---------- data ----------
+  function refreshOverview() {
+    return fetch('/api/overview').then(function (r) { return r.json(); }).then(function (o) {
+      ov = o;
+      paintStrip();
+      // Re-render only when the data actually changed, and never out from
+      // under someone mid-typing — keeps the DOM stable on idle screens.
+      var sig = JSON.stringify([o.threads, o.sessions, o.stats]);
+      var changed = sig !== lastSig;
+      lastSig = sig;
+      var ae = document.activeElement;
+      var typing = ae && /^(INPUT|TEXTAREA|SELECT)$/.test(ae.tagName);
+      if (route.name !== 'session') { if (changed && !typing) render(); }
+      else paintSessionRail();
+    }).catch(function () {
+      $('sysTxt').textContent = 'LINK LOST';
+      $('sysLamp').className = 'lamp';
+    });
+  }
+  setInterval(refreshOverview, 7000);
+
+  fetch('/api/agents').then(function (r) { return r.json(); }).then(function (n) {
+    if (Array.isArray(n)) agentNames = n;
+  });
+  fetch('/api/projects').then(function (r) { return r.json(); }).then(function (p) { projects = p; });
+
+  // ---------- SSE ----------
+  var lastSig = '';
+  var refreshQueued = false;
+  function queueRefresh() {
+    if (refreshQueued) return;
+    refreshQueued = true;
+    setTimeout(function () { refreshQueued = false; refreshOverview(); }, 600);
+  }
+  var es = new EventSource('/api/events');
+  es.onopen = function () {
+    $('sysTxt').textContent = 'SYS NOMINAL';
+    $('sysLamp').className = 'lamp ok';
+    refreshOverview();
+    if (route.name === 'session') loadHistory(route.thread);
+  };
+  es.onmessage = function (e) {
+    var ev = JSON.parse(e.data);
+    if (route.name === 'session' && ev.thread === route.thread) {
+      if (ev.op === 'post') { chat.roles[ev.id] = ev.role; renderEntry(ev); }
+      if (ev.op === 'edit') renderEntry({ id: ev.id, role: chat.roles[ev.id] || 'bot', html: ev.html });
+    }
+    queueRefresh();
+  };
+
+  // ---------- routing ----------
+  function parseHash() {
+    var h = location.hash || '#/work';
+    var m = /^#\\/session\\/([A-Za-z0-9_-]+)$/.exec(h);
+    if (m) return { name: 'session', thread: m[1] };
+    if (h === '#/board') return { name: 'board', thread: null };
+    if (h === '#/crew') return { name: 'crew', thread: null };
+    return { name: 'work', thread: null };
+  }
+  window.addEventListener('hashchange', function () { route = parseHash(); render(); });
+  $('newSession').addEventListener('click', function () {
+    location.hash = '#/session/t' + Date.now().toString(36);
+  });
+  document.querySelectorAll('.nav a[data-r]').forEach(function (a) {
+    a.addEventListener('click', function () { /* hashchange handles it */ });
+  });
+
+  function navCurrent() {
+    document.querySelectorAll('.nav a[data-r]').forEach(function (a) {
+      a.classList.toggle('cur', a.dataset.r === route.name || (route.name === 'session' && a.dataset.r === 'board'));
+    });
+  }
+
+  // ---------- rail ----------
+  function stationHtml(a, i, status) {
+    return '<div class="station"><span class="plate a' + (i % 2) + '">' + esc(a.name.slice(0, 3).toUpperCase()) + '</span>' +
+      '<span class="nm">' + esc(a.name) + '</span>' +
+      '<span class="lamp ' + (status === 'running' ? 'busy' : '') + '"></span>' +
+      '<span class="md">' + esc(a.model || a.runner) + (status === 'running' ? ' · WORKING' : ' · STANDBY') + '</span></div>';
+  }
+  function agentStatus(name, threadKey) {
+    if (!ov) return 'idle';
+    var list = ov.sessions.filter(function (s) {
+      return s.agent === name && (!threadKey || s.threadKey === threadKey);
+    });
+    return list.some(function (s) { return s.state === 'running'; }) ? 'running' : 'idle';
+  }
+  function telemetryHtml(threads) {
+    if (!threads.length) return '<div class="empty">No sessions yet.</div>';
+    return threads.slice(0, 6).map(function (t) {
+      return '<div class="tlm" data-open="' + esc(t.id) + '"><span class="st st-' + t.state + '">' +
+        ({ running: 'FLT', hold: 'YOU', waiting: 'PAD', done: 'END' }[t.state] || '·') +
+        '</span><span class="t">' + esc(t.name) + '</span></div>';
+    }).join('');
+  }
+  function paintRail(threadKey) {
+    if (!ov) { $('rail').innerHTML = ''; return; }
+    var crew = ov.agents.map(function (a, i) { return stationHtml(a, i, agentStatus(a.name, threadKey)); }).join('');
+    var h = '<div><h3>' + (threadKey ? 'CREW · THIS SESSION' : 'CREW STATIONS') + '</h3>' + crew + '</div>';
+    h += '<div><h3>TELEMETRY</h3>' + telemetryHtml(ov.threads) + '</div>';
+    $('rail').innerHTML = h;
+    bindOpeners($('rail'));
+  }
+  function paintSessionRail() { paintRail('web:' + route.thread); paintSessionCost(); }
+  function bindOpeners(root) {
+    root.querySelectorAll('[data-open]').forEach(function (el) {
+      el.addEventListener('click', function () { location.hash = '#/session/' + el.dataset.open; });
+    });
+  }
+
+  // ---------- screens ----------
+  function render() {
+    route = parseHash();
+    navCurrent();
+    if (route.name === 'work') renderWork();
+    else if (route.name === 'board') renderBoard();
+    else if (route.name === 'crew') renderCrew();
+    else renderSession();
+    if (route.name === 'session') paintSessionRail(); else paintRail(null);
+  }
+
+  function gauge(color, frac, value, label) {
+    color = String(color).trim();
+    var dash = Math.max(2, Math.round(107 * Math.min(1, frac)));
+    return '<div class="gauge"><svg width="40" height="40" viewBox="0 0 44 44">' +
+      '<circle class="track" cx="22" cy="22" r="17" fill="none" stroke-width="5"></circle>' +
+      '<circle cx="22" cy="22" r="17" fill="none" stroke="' + color + '" stroke-width="5" stroke-linecap="round" stroke-dasharray="' + dash + ' 107" transform="rotate(-90 22 22)"></circle>' +
+      '</svg><span><span class="v">' + value + '</span><br><span class="k">' + label + '</span></span></div>';
+  }
+
+  function renderWork() {
+    if (!ov) { $('main').innerHTML = '<div class="content"><div class="empty">Connecting…</div></div>'; return; }
+    var running = ov.threads.filter(function (t) { return t.state === 'running'; }).length;
+    var holds = ov.threads.filter(function (t) { return t.state === 'hold'; });
+    var css = getComputedStyle(document.documentElement);
+    var h = '<div class="topbar"><span class="crumb">Workbench</span>' +
+      '<span class="chip">' + esc(projects.default || (projects.projects.length + ' projects')) + '</span>' +
+      '<div class="right"><span class="chip" style="color:var(--muted);background:var(--ground)">daemon ' + fmtClock(ov.uptimeMs).slice(3) + '</span></div></div>';
+    h += '<div class="content">';
+    h += '<div class="gauges">' +
+      gauge(css.getPropertyValue('--ok'), 1, ov.agents.length + '/' + ov.agents.length, 'CREW ONLINE') +
+      gauge(css.getPropertyValue('--accent'), ov.maxConcurrent ? running / ov.maxConcurrent : 0, running + '/' + ov.maxConcurrent, 'IN FLIGHT') +
+      gauge(css.getPropertyValue('--alert'), Math.min(1, holds.length / 3), String(holds.length), 'ON HOLD — YOU') +
+      gauge(css.getPropertyValue('--accent2'), Math.min(1, ov.stats.spendUsd / 20), '$' + ov.stats.spendUsd.toFixed(2), 'SPEND · SINCE START') +
+      '</div>';
+    if (holds.length) {
+      h += '<div class="sect">ACTION REQUIRED</div>';
+      holds.forEach(function (t) {
+        h += '<div class="alert-card"><div class="hz"></div><div class="t">' +
+          '<span class="lbl">HOLD · AWAITING YOU</span><b>' + esc(t.name) + '</b>' +
+          '<div class="d">' + esc(t.preview) + ' · ' + fmtAgo(Date.now() - t.lastActivity) + '</div></div>' +
+          '<button class="ghost" data-open="' + esc(t.id) + '">Open session</button></div>';
+      });
+    }
+    h += '<div class="sect">FLIGHT LOG</div>';
+    if (!ov.threads.length) h += '<div class="empty">No sessions yet — launch a task below or press ＋ New session.</div>';
+    else {
+      h += '<div class="slist">';
+      ov.threads.slice(0, 12).forEach(function (t) {
+        var pillCls = { running: 'st-running', hold: 'st-hold', waiting: 'st-waiting', done: 'st-done' }[t.state];
+        var pillTxt = { running: 'IN FLIGHT', hold: 'HOLD', waiting: 'ON PAD', done: 'SPLASHDOWN' }[t.state];
+        h += '<div class="srow" data-open="' + esc(t.id) + '"><span class="nm">' + esc(t.name) + '</span>' +
+          '<span class="minis">' + t.agents.map(function (a) { return '<span class="plate a' + agentIdx(a) + '">' + esc(a.slice(0, 3).toUpperCase()) + '</span>'; }).join('') + '</span>' +
+          '<span class="last">' + esc(t.preview) + '</span>' +
+          '<span class="cost">' + (t.costUsd ? '$' + t.costUsd.toFixed(2) : '') + '</span>' +
+          '<span class="pill ' + pillCls + '">' + pillTxt + '</span></div>';
+      });
+      h += '</div>';
+    }
+    h += '<div class="sect">LAUNCH A TASK</div>';
+    h += '<div class="composer" style="border:1px solid var(--bezel);border-radius:10px">' +
+      '<select id="qAgent"></select><select id="qProject"></select>' +
+      '<input type="text" id="qText" placeholder="Describe a task…">' +
+      '<button class="send" id="qGo">Launch</button></div>';
+    h += '</div>';
+    $('main').innerHTML = h;
+    bindOpeners($('main'));
+    fillAgentSelect($('qAgent'));
+    fillProjectSelect($('qProject'));
+    $('qGo').addEventListener('click', launchTask);
+    $('qText').addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); launchTask(); } });
+  }
+
+  function launchTask() {
+    var text = $('qText').value.trim();
+    if (!text) return;
+    var id = 't' + Date.now().toString(36);
+    postMessage(id, text, $('qAgent').value || undefined, $('qProject').value || undefined)
+      .then(function () {
+        sessionStorage.setItem('codemux-project-' + id, $('qProject').value || '');
+        location.hash = '#/session/' + id;
+      });
+  }
+
+  function renderBoard() {
+    if (!ov) { $('main').innerHTML = ''; return; }
+    var cols = [
+      { key: 'running', cls: 'c-run', title: 'IN FLIGHT', sub: 'running now' },
+      { key: 'hold', cls: 'c-hold', title: 'HOLD', sub: 'needs your call' },
+      { key: 'waiting', cls: 'c-pad', title: 'ON PAD', sub: 'queued' },
+      { key: 'done', cls: 'c-done', title: 'SPLASHDOWN', sub: 'completed' },
+    ];
+    var h = '<div class="topbar"><span class="crumb">Sessions / Board</span></div><div class="content"><div class="board">';
+    cols.forEach(function (c) {
+      var items = ov.threads.filter(function (t) { return t.state === c.key; });
+      h += '<div class="col ' + c.cls + '"><h4>' + c.title + ' <span class="n">' + items.length + '</span></h4><p class="colsub">' + c.sub + '</p>';
+      items.forEach(function (t) {
+        h += '<div class="card ' + c.key + '" data-open="' + esc(t.id) + '"><div class="cn">' + esc(t.name) + '</div>' +
+          '<div class="cid">#' + esc(t.id) + '</div><div class="note">' + esc(t.preview) + '</div>' +
+          '<div class="meta"><span class="minis">' + t.agents.map(function (a) { return '<span class="plate a' + agentIdx(a) + '">' + esc(a.slice(0, 3).toUpperCase()) + '</span>'; }).join('') + '</span>' +
+          '<span class="cost">' + (t.costUsd ? '$' + t.costUsd.toFixed(2) : '') + ' · ' + fmtAgo(Date.now() - t.lastActivity) + '</span></div></div>';
+      });
+      if (!items.length) h += '<div class="empty">—</div>';
+      h += '</div>';
+    });
+    h += '</div></div>';
+    $('main').innerHTML = h;
+    bindOpeners($('main'));
+  }
+
+  function renderCrew() {
+    if (!ov) { $('main').innerHTML = ''; return; }
+    var h = '<div class="topbar"><span class="crumb">Crew</span></div><div class="content">';
+    ov.agents.forEach(function (a, i) {
+      var sess = ov.sessions.filter(function (s) { return s.agent === a.name; });
+      var cost = sess.reduce(function (x, s) { return x + s.costUsd; }, 0);
+      var turns = sess.reduce(function (x, s) { return x + s.turns; }, 0);
+      var busy = sess.some(function (s) { return s.state === 'running'; });
+      h += '<div class="station" style="max-width:520px"><span class="plate a' + (i % 2) + '">' + esc(a.name.slice(0, 3).toUpperCase()) + '</span>' +
+        '<span class="nm">' + esc(a.name) + '</span><span class="lamp ' + (busy ? 'busy' : '') + '"></span>' +
+        '<span class="md">runner ' + esc(a.runner) + (a.model ? ' · model ' + esc(a.model) : ' · default model') +
+        ' · ' + turns + ' turns · $' + cost.toFixed(2) + '</span></div>';
+    });
+    h += '<div class="empty">Agents are defined in the config file ("agents" section): name, runner, optional model.</div></div>';
+    $('main').innerHTML = h;
+  }
+
+  // ---------- session screen ----------
+  function sessionName() {
+    var t = ov && ov.threads.find(function (x) { return x.id === route.thread; });
+    return t ? t.name : route.thread;
+  }
+  function renderSession() {
+    chat = { roles: {}, els: {} };
+    var h = '<div class="topbar"><span class="crumb">Sessions / <span id="sName">' + esc(sessionName()) + '</span></span>' +
+      '<span class="chip" id="sCost"></span>' +
+      '<div class="right"><button class="ghost stop" id="abort">■ Abort</button></div></div>';
+    h += '<div class="chatlog" id="log"></div>';
+    h += '<div class="shortcuts">' +
+      '<button class="sc stop" data-send="stop">■ stop</button>' +
+      agentNames.map(function (n) { return '<button class="sc" data-ins="@' + esc(n) + ' ">@' + esc(n) + '</button>'; }).join('') +
+      '</div>';
+    h += '<div class="composer"><div id="mention"></div>' +
+      '<select id="cAgent"></select><select id="cProject" title="Project for this session"></select>' +
+      '<textarea id="cText" placeholder="Message the crew… (Enter to send, Shift+Enter for newline)"></textarea>' +
+      '<button class="send" id="cGo">Transmit</button></div>';
+    $('main').innerHTML = h;
+    fillAgentSelect($('cAgent'));
+    fillProjectSelect($('cProject'));
+    var saved = sessionStorage.getItem('codemux-project-' + route.thread);
+    if (saved) $('cProject').value = saved;
+    $('cProject').addEventListener('change', function () {
+      sessionStorage.setItem('codemux-project-' + route.thread, $('cProject').value);
+    });
+    $('abort').addEventListener('click', function () { postMessage(route.thread, 'stop'); });
+    $('main').querySelectorAll('[data-send]').forEach(function (b) {
+      b.addEventListener('click', function () { postMessage(route.thread, b.dataset.send); });
+    });
+    $('main').querySelectorAll('[data-ins]').forEach(function (b) {
+      b.addEventListener('click', function () {
+        var inp = $('cText');
+        inp.value = b.dataset.ins + inp.value;
+        inp.focus();
+      });
+    });
+    wireComposer();
+    loadHistory(route.thread);
+  }
+
+  function paintSessionCost() {
+    if (!ov) return;
+    var key = 'web:' + route.thread;
+    var sess = ov.sessions.filter(function (s) { return s.threadKey === key; });
+    var cost = sess.reduce(function (x, s) { return x + s.costUsd; }, 0);
+    var turns = sess.reduce(function (x, s) { return x + s.turns; }, 0);
+    var el = $('sCost');
+    if (el) el.textContent = turns ? turns + ' turns · $' + cost.toFixed(2) : 'new session';
+    var n = $('sName');
+    if (n) n.textContent = sessionName();
+  }
+
+  function loadHistory(thread) {
+    fetch('/api/history?thread=' + encodeURIComponent(thread))
+      .then(function (r) { return r.json(); })
+      .then(function (entries) {
+        var log = $('log');
+        if (!log) return;
+        log.innerHTML = '';
+        chat = { roles: {}, els: {} };
+        entries.forEach(function (e) { chat.roles[e.id] = e.role; renderEntry(e); });
+        paintSessionCost();
+      });
+  }
+
+  // Presentation heuristics over rendered HTML (structured agent metadata is
+  // a later seam change): leading <b>name</b> → agent chip + stripe; leading
+  // <b>name:</b> → COMM RELAY pill; ✓/✗ lines → mission footers; ⚙︎ lines →
+  // telemetry tool lines.
+  function decorate(html, who) {
+    var parts = html.split(/(<pre>[\\s\\S]*?<\\/pre>)/);
+    var out = parts.map(function (seg) {
+      if (seg.indexOf('<pre>') === 0) return seg;
+      return seg.split('\\n').map(function (line) {
+        if (/^⚙︎ /.test(line)) return '<div class="tool"><span class="ti">▸</span> ' + line.slice(2) + '</div>';
+        if (/^✓ /.test(line)) return '<div class="mfoot ok">✓ COMPLETE · ' + line.slice(2) + '</div>';
+        if (/^✗ /.test(line)) return '<div class="mfoot err">✗ ' + line.slice(2) + '</div>';
+        if (/^(🛑|⚠|📁|⏳) /.test(line)) return '<div class="mfoot sys">' + line + '</div>';
+        if (line.trim() === '') return '<div class="ln"></div>';
+        return '<div class="ln">' + line + '</div>';
+      }).join('');
+    }).join('');
+    var head = who
+      ? '<div class="mhead"><span class="who">' + esc(who.name) + '</span><span class="md">' + esc(who.model || '') + '</span></div>'
+      : '';
+    return head + out;
+  }
+  function agentModel(name) {
+    var a = ov && ov.agents.find(function (x) { return x.name === name; });
+    return a ? a.model || a.runner : '';
+  }
+  function renderEntry(e) {
+    var log = $('log');
+    if (!log) return;
+    var el = chat.els[e.id];
     if (!el) {
       el = document.createElement('div');
-      el.id = 'm' + id;
+      chat.els[e.id] = el;
       log.appendChild(el);
     }
-    return el;
-  }
-  function render(entry) {
-    const el = msgEl(entry.id);
-    el.className = 'msg ' + entry.role;
-    el.innerHTML = entry.html;
+    var html = e.html;
+    if (e.role === 'user') {
+      el.className = 'msg user';
+      el.innerHTML = '<div class="bubble">' + html + '</div>';
+    } else {
+      var relay = /^<b>([A-Za-z0-9_-]+):<\\/b>\\s*([\\s\\S]*)$/.exec(html);
+      if (relay && agentNames.indexOf(relay[1]) >= 0) {
+        el.className = 'msg';
+        el.innerHTML = '<div class="relay"><span class="hand">COMM RELAY</span>' +
+          '<span class="from" style="color:var(--accent' + (agentIdx(relay[1]) ? '2' : '') + ')">' + esc(relay[1]) + '</span>' +
+          '<span class="body">' + relay[2] + '</span></div>';
+      } else {
+        var lab = /^<b>([A-Za-z0-9_-]+)<\\/b>\\s*([\\s\\S]*)$/.exec(html);
+        var who = null, body = html;
+        if (lab && agentNames.indexOf(lab[1]) >= 0) {
+          who = { name: lab[1], model: agentModel(lab[1]) };
+          body = lab[2];
+        }
+        el.className = 'msg bot a' + (who ? agentIdx(who.name) : 0);
+        el.innerHTML = '<div class="bubble">' + decorate(body, who) + '</div>';
+      }
+    }
     log.scrollTop = log.scrollHeight;
   }
 
-  fetch('/api/history?thread=' + thread)
-    .then(r => r.json())
-    .then(entries => entries.forEach(render));
-
-  // Project picker: choose which repo this session works in. The choice is
-  // remembered per thread; the server fixes a thread's directory on its
-  // first message, so switching mid-thread needs /cd or a new session.
-  const projectSelect = document.getElementById('project');
-  fetch('/api/projects')
-    .then(r => r.json())
-    .then(({ projects, default: def }) => {
-      if (!Array.isArray(projects) || projects.length === 0) return;
-      if (projects.length === 1 && def) return; // nothing to choose
-      for (const p of projects) {
-        const o = document.createElement('option');
-        o.value = p.name; o.textContent = '▦ ' + p.name; o.title = p.path;
-        if (def && p.path === def) o.selected = true;
-        projectSelect.appendChild(o);
-      }
-      const saved = sessionStorage.getItem('codemux-project-' + thread);
-      if (saved) projectSelect.value = saved;
-      projectSelect.style.display = 'block';
-      projectSelect.addEventListener('change', () => {
-        sessionStorage.setItem('codemux-project-' + thread, projectSelect.value);
-      });
+  // ---------- composer plumbing ----------
+  function fillAgentSelect(sel) {
+    if (!sel) return;
+    sel.innerHTML = '';
+    if (agentNames.length < 2) { sel.style.display = 'none'; return; }
+    agentNames.forEach(function (n) {
+      var o = document.createElement('option');
+      o.value = n; o.textContent = n;
+      sel.appendChild(o);
     });
-
-  const agentSelect = document.getElementById('agent');
-  let agentNames = [];
-  fetch('/api/agents')
-    .then(r => r.json())
-    .then(names => {
-      if (!Array.isArray(names)) return;
-      agentNames = names;
-      if (names.length < 2) return;
-      for (const n of names) {
-        const o = document.createElement('option');
-        o.value = n; o.textContent = n;
-        agentSelect.appendChild(o);
-      }
-      agentSelect.style.display = 'block';
+  }
+  function fillProjectSelect(sel) {
+    if (!sel) return;
+    sel.innerHTML = '';
+    var list = projects.projects || [];
+    if (list.length === 0 || (list.length === 1 && projects.default)) { sel.style.display = 'none'; return; }
+    list.forEach(function (p) {
+      var o = document.createElement('option');
+      o.value = p.name; o.textContent = '▦ ' + p.name; o.title = p.path;
+      if (projects.default && p.path === projects.default) o.selected = true;
+      sel.appendChild(o);
     });
-
-  const roles = {};
-  const es = new EventSource('/api/events');
-  es.onmessage = (e) => {
-    const ev = JSON.parse(e.data);
-    if (ev.thread !== thread) return;
-    if (ev.op === 'post') { roles[ev.id] = ev.role; render(ev); }
-    if (ev.op === 'edit') render({ id: ev.id, role: roles[ev.id] || 'bot', html: ev.html });
-  };
-
-  const form = document.getElementById('form');
-  const input = document.getElementById('input');
-  form.addEventListener('submit', (e) => {
-    e.preventDefault();
-    const text = input.value.trim();
-    if (!text) return;
-    input.value = '';
-    fetch('/api/message', {
+  }
+  function postMessage(thread, text, agent, project) {
+    var sel = $('cAgent'), proj = $('cProject');
+    return fetch('/api/message', {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({
-        thread, text,
-        agent: agentSelect.style.display !== 'none' ? agentSelect.value : undefined,
-        project: projectSelect.style.display !== 'none' ? projectSelect.value : undefined,
+        thread: thread,
+        text: text,
+        agent: agent !== undefined ? agent : (sel && sel.style.display !== 'none' ? sel.value : undefined),
+        project: project !== undefined ? project : (proj && proj.style.display !== 'none' ? proj.value : undefined),
       }),
     });
-  });
-
-  // @-mention autocomplete: typing "@" plus letters suggests agent names.
-  const mentionBox = document.getElementById('mention');
-  const mention = { open: false, items: [], index: 0, start: -1 };
-
-  function closeMention() {
-    mention.open = false;
-    mentionBox.style.display = 'none';
   }
-  function renderMention() {
-    mentionBox.innerHTML = '';
-    mention.items.forEach((name, i) => {
-      const el = document.createElement('div');
-      el.className = 'item' + (i === mention.index ? ' sel' : '');
-      el.textContent = '@' + name;
-      el.addEventListener('mousedown', (e) => { e.preventDefault(); acceptMention(i); });
-      mentionBox.appendChild(el);
+
+  function wireComposer() {
+    var input = $('cText');
+    var go = $('cGo');
+    function send() {
+      var text = input.value.trim();
+      if (!text) return;
+      input.value = '';
+      postMessage(route.thread, text);
+    }
+    go.addEventListener('click', send);
+
+    // @-mention autocomplete
+    var mentionBox = $('mention');
+    var mention = { open: false, items: [], index: 0, start: -1 };
+    function closeMention() { mention.open = false; mentionBox.style.display = 'none'; }
+    function renderMention() {
+      mentionBox.innerHTML = '';
+      mention.items.forEach(function (name, i) {
+        var el = document.createElement('div');
+        el.className = 'item' + (i === mention.index ? ' sel' : '');
+        el.textContent = '@' + name;
+        el.addEventListener('mousedown', function (e) { e.preventDefault(); acceptMention(i); });
+        mentionBox.appendChild(el);
+      });
+      var hint = document.createElement('div');
+      hint.className = 'hint';
+      hint.textContent = 'Tab or Enter to complete';
+      mentionBox.appendChild(hint);
+      mentionBox.style.display = 'block';
+    }
+    function updateMention() {
+      var pos = input.selectionStart;
+      var before = input.value.slice(0, pos);
+      var m = /(^|\\s)@([a-zA-Z0-9_-]*)$/.exec(before);
+      if (!m || agentNames.length === 0) { closeMention(); return; }
+      var q = m[2].toLowerCase();
+      var items = agentNames.filter(function (n) { return n.toLowerCase().indexOf(q) === 0; });
+      if (!items.length) { closeMention(); return; }
+      mention.open = true;
+      mention.items = items;
+      mention.index = Math.min(mention.index, items.length - 1);
+      mention.start = pos - m[2].length;
+      renderMention();
+    }
+    function acceptMention(i) {
+      var name = mention.items[i !== undefined ? i : mention.index];
+      if (!name) return;
+      var pos = input.selectionStart;
+      input.value = input.value.slice(0, mention.start) + name + ' ' + input.value.slice(pos);
+      var caret = mention.start + name.length + 1;
+      input.setSelectionRange(caret, caret);
+      closeMention();
+      input.focus();
+    }
+    input.addEventListener('input', updateMention);
+    input.addEventListener('blur', function () { setTimeout(closeMention, 150); });
+    input.addEventListener('keydown', function (e) {
+      if (mention.open) {
+        if (e.key === 'ArrowDown') { e.preventDefault(); mention.index = (mention.index + 1) % mention.items.length; renderMention(); return; }
+        if (e.key === 'ArrowUp') { e.preventDefault(); mention.index = (mention.index - 1 + mention.items.length) % mention.items.length; renderMention(); return; }
+        if (e.key === 'Tab' || e.key === 'Enter') { e.preventDefault(); acceptMention(); return; }
+        if (e.key === 'Escape') { closeMention(); return; }
+      }
+      if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send(); }
     });
-    const hint = document.createElement('div');
-    hint.className = 'hint';
-    hint.textContent = 'Tab or Enter to complete';
-    mentionBox.appendChild(hint);
-    mentionBox.style.display = 'block';
-  }
-  function updateMention() {
-    const pos = input.selectionStart;
-    const before = input.value.slice(0, pos);
-    const m = /(^|\\s)@([a-zA-Z0-9_-]*)$/.exec(before);
-    if (!m || agentNames.length === 0) { closeMention(); return; }
-    const q = m[2].toLowerCase();
-    const items = agentNames.filter(n => n.toLowerCase().startsWith(q));
-    if (items.length === 0) { closeMention(); return; }
-    mention.open = true;
-    mention.items = items;
-    mention.index = Math.min(mention.index, items.length - 1);
-    mention.start = pos - m[2].length;
-    renderMention();
-  }
-  function acceptMention(i) {
-    const name = mention.items[i !== undefined ? i : mention.index];
-    if (!name) return;
-    const pos = input.selectionStart;
-    input.value = input.value.slice(0, mention.start) + name + ' ' + input.value.slice(pos);
-    const caret = mention.start + name.length + 1;
-    input.setSelectionRange(caret, caret);
-    closeMention();
-    input.focus();
   }
 
-  input.addEventListener('input', updateMention);
-  input.addEventListener('blur', () => setTimeout(closeMention, 150));
-  input.addEventListener('keydown', (e) => {
-    if (mention.open) {
-      if (e.key === 'ArrowDown') {
-        e.preventDefault();
-        mention.index = (mention.index + 1) % mention.items.length;
-        renderMention();
-        return;
-      }
-      if (e.key === 'ArrowUp') {
-        e.preventDefault();
-        mention.index = (mention.index - 1 + mention.items.length) % mention.items.length;
-        renderMention();
-        return;
-      }
-      if (e.key === 'Tab' || e.key === 'Enter') {
-        e.preventDefault();
-        acceptMention();
-        return;
-      }
-      if (e.key === 'Escape') {
-        closeMention();
-        return;
-      }
-    }
-    if (e.key === 'Enter' && !e.shiftKey) {
-      e.preventDefault();
-      form.requestSubmit();
-    }
+  // ---------- boot ----------
+  route = parseHash();
+  refreshOverview().then(function () {
+    // agents/projects may still be in flight; render again shortly after.
+    render();
+    setTimeout(render, 400);
   });
-
-  document.getElementById('newSession').addEventListener('click', () => {
-    sessionStorage.setItem('codemux-thread', 't' + Date.now().toString(36));
-    location.reload();
-  });
+})();
 </script>
 </body>
 </html>`;

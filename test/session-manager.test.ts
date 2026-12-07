@@ -286,6 +286,40 @@ describe('SessionManager', () => {
     await settle(300);
   });
 
+  it('tracks awaitingReply, per-session cost, and run stats', async () => {
+    const { manager } = setup({
+      script: [
+        { type: 'session', sessionId: 's1' },
+        { type: 'text', delta: 'done' },
+        { type: 'result', ok: true, durationMs: 100, costUsd: 1.25 },
+      ],
+    });
+    manager.handle(makeMessage());
+    await settle();
+    let snap = manager.snapshot()[0]!;
+    expect(snap.awaitingReply).toBe(true); // turn finished, user has not replied
+    expect(snap.costUsd).toBeCloseTo(1.25);
+    expect(snap.turns).toBe(1);
+    expect(manager.stats()).toEqual({ spendUsd: 1.25, turnsCompleted: 1 });
+
+    manager.handle(makeMessage({ text: 'follow up' }));
+    await settle();
+    snap = manager.snapshot()[0]!;
+    expect(snap.turns).toBe(2);
+    expect(snap.costUsd).toBeCloseTo(2.5);
+    expect(manager.stats().turnsCompleted).toBe(2);
+  });
+
+  it('clears awaitingReply the moment a user message arrives', async () => {
+    const { manager } = setup({ delayMs: 30 });
+    manager.handle(makeMessage());
+    await settle(200);
+    expect(manager.snapshot()[0]!.awaitingReply).toBe(true);
+    manager.handle(makeMessage({ text: 'next' }));
+    expect(manager.snapshot()[0]!.awaitingReply).toBe(false);
+    await settle(300);
+  });
+
   it('reports sessions in the snapshot', async () => {
     const { manager } = setup({ delayMs: 30 });
     manager.handle(makeMessage());

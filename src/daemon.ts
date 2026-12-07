@@ -35,7 +35,11 @@ export class Daemon {
         'web',
         new WebConnector(
           config.web,
-          Object.keys(config.agents),
+          Object.entries(config.agents).map(([name, def]) => ({
+            name,
+            runner: def.runner,
+            model: def.model,
+          })),
           new ProjectIndex(config.agent.allowedWorkdirs),
         ),
       );
@@ -61,6 +65,17 @@ export class Daemon {
       },
       { socketPath: defaultSocketPath(), cliPath: process.argv[1] ?? '' },
     );
+
+    const web = this.connectors.get('web');
+    if (web instanceof WebConnector) {
+      web.setOverviewProvider({
+        uptimeMs: () => Date.now() - this.startedAt,
+        platforms: () => [...this.connectors.keys()],
+        sessions: () => this.manager.snapshot(),
+        stats: () => this.manager.stats(),
+        maxConcurrent: () => config.agent.maxConcurrentSessions,
+      });
+    }
   }
 
   async start(): Promise<void> {

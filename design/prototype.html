@@ -1,0 +1,781 @@
+<title>Codemux Mission Console</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@500;600;700&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500;700&family=Rajdhani:wght@500;600;700&family=Manrope:wght@400;500;600&family=Fira+Code:wght@400;500;700&family=Oxanium:wght@500;600;700&family=Red+Hat+Text:wght@400;500;600&family=Red+Hat+Mono:wght@400;500;700&display=swap">
+<style>
+  :root {
+    --ground: #0A1628;
+    --ground-deep: #060E1B;
+    --panel: #122036;
+    --panel-2: #18293F;
+    --panel-3: #1F3350;
+    --bezel: #28405C;
+    --bezel-lit: #3A5A80;
+    --text: #E8EEF7;
+    --muted: #7E92AC;
+    --faint: #51647E;
+    --amber: #FFB454;      /* phosphor · claude */
+    --amber-dim: #FFB45426;
+    --orange: #FF6B35;     /* signal · action required */
+    --orange-dim: #FF6B3522;
+    --mint: #7FE8C3;       /* telemetry ok */
+    --mint-dim: #7FE8C31f;
+    --ice: #9BC4E8;        /* reviewer · secondary data */
+    --ice-dim: #9BC4E822;
+    --display: "Chakra Petch", "Trebuchet MS", sans-serif;
+    --body: "IBM Plex Sans", -apple-system, "Segoe UI", sans-serif;
+    --mono: "IBM Plex Mono", ui-monospace, Menlo, monospace;
+    /* derived accents, overridden per skin */
+    --deep: #d88a2a;
+    --key-lo: #E89A3C; --key-edge: #c87f2e; --key-shadow: #9a6322;
+    --glow: #FFB45466; --glow-strong: #FFB45488; --glow-soft: #FFB45433;
+    --r-deep: #6e9cc4; --r-glow: #9BC4E877;
+    --amber-line: #FFB45444; --ice-line: #9BC4E844;
+    --mint-line: #7FE8C333; --orange-line: #FF6B3555; --orange-stripe: #FF6B3514;
+    --sky: #14294A66; --scan: #ffffff05; --on-accent: var(--ground-deep);
+  }
+  :root[data-skin="aurora"] {
+    --ground: #06110D; --ground-deep: #030B07;
+    --panel: #0C1D16; --panel-2: #122A20; --panel-3: #1A3A2B;
+    --bezel: #1E4433; --bezel-lit: #2E5C46;
+    --text: #E9F4EC; --muted: #8FAE9C; --faint: #5B7C6A;
+    --amber: #53E39B; --amber-dim: #53E39B22;
+    --orange: #FF7A5C; --orange-dim: #FF7A5C22;
+    --mint: #C6F65F; --mint-dim: #C6F65F1f;
+    --ice: #C8A6FF; --ice-dim: #C8A6FF22;
+    --display: Rajdhani, "Trebuchet MS", sans-serif;
+    --body: Manrope, -apple-system, "Segoe UI", sans-serif;
+    --mono: "Fira Code", ui-monospace, Menlo, monospace;
+    --deep: #2BA06A;
+    --key-lo: #3BBF7E; --key-edge: #27875C; --key-shadow: #1B5E40;
+    --glow: #53E39B55; --glow-strong: #53E39B88; --glow-soft: #53E39B30;
+    --r-deep: #9A79D6; --r-glow: #C8A6FF77;
+    --amber-line: #53E39B44; --ice-line: #C8A6FF44;
+    --mint-line: #C6F65F33; --orange-line: #FF7A5C55; --orange-stripe: #FF7A5C14;
+    --sky: #0E3A2A66;
+  }
+  :root[data-skin="daybreak"] {
+    --ground: #E8E3D5; --ground-deep: #D9D3C1;
+    --panel: #F4F1E8; --panel-2: #ECE8DC; --panel-3: #E0DBCB;
+    --bezel: #C8C1AD; --bezel-lit: #AFA68D;
+    --text: #212B38; --muted: #5C6878; --faint: #8B94A2;
+    --amber: #1F5EDC; --amber-dim: #1F5EDC1f;
+    --orange: #E25822; --orange-dim: #E2582222;
+    --mint: #168A5E; --mint-dim: #168A5E1f;
+    --ice: #0E8A80; --ice-dim: #0E8A8022;
+    --display: Oxanium, "Trebuchet MS", sans-serif;
+    --body: "Red Hat Text", -apple-system, "Segoe UI", sans-serif;
+    --mono: "Red Hat Mono", ui-monospace, Menlo, monospace;
+    --deep: #1443A8;
+    --key-lo: #1A4FC0; --key-edge: #123C96; --key-shadow: #AFA68D;
+    --glow: #1F5EDC40; --glow-strong: #1F5EDC66; --glow-soft: #1F5EDC2e;
+    --r-deep: #0A6B63; --r-glow: #0E8A8066;
+    --amber-line: #1F5EDC44; --ice-line: #0E8A8044;
+    --mint-line: #168A5E33; --orange-line: #E2582255; --orange-stripe: #E2582214;
+    --sky: #FFFFFF99; --scan: #0000000a; --on-accent: #FFFFFF;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; }
+  body {
+    background:
+      radial-gradient(1200px 500px at 50% -10%, var(--sky), transparent),
+      var(--ground);
+    color: var(--text);
+    font-family: var(--body);
+    font-size: 14px;
+    line-height: 1.5;
+    padding: 24px 16px 64px;
+    position: relative;
+  }
+  body::after {
+    content: ""; position: fixed; inset: 0; pointer-events: none; z-index: 99;
+    background: repeating-linear-gradient(0deg, var(--scan) 0 1px, transparent 1px 3px);
+  }
+
+  .lamp {
+    width: 9px; height: 9px; border-radius: 99px; flex: none;
+    background: var(--faint); box-shadow: inset 0 1px 2px #0008;
+  }
+  .lamp.on-mint  { background: var(--mint);  box-shadow: 0 0 8px var(--mint),  inset 0 -1px 2px #0005; }
+  .lamp.on-amber { background: var(--amber); box-shadow: 0 0 9px var(--amber), inset 0 -1px 2px #0005; animation: pulse 2s ease-in-out infinite; }
+  .lamp.on-orange{ background: var(--orange);box-shadow: 0 0 9px var(--orange),inset 0 -1px 2px #0005; }
+  @keyframes pulse { 50% { box-shadow: 0 0 3px var(--amber); opacity: .72; } }
+  @media (prefers-reduced-motion: reduce) { .lamp.on-amber { animation: none; } .cursor { animation: none !important; } }
+
+  /* ---------- prototype chrome ---------- */
+  .proto {
+    max-width: 1260px; margin: 0 auto 18px;
+    display: flex; align-items: center; gap: 14px; flex-wrap: wrap;
+  }
+  .proto h1 { font: 700 15px var(--display); margin: 0; letter-spacing: .06em; text-transform: uppercase; }
+  .proto h1 .dim { color: var(--amber); }
+  .proto .note { color: var(--faint); font-size: 12px; }
+  .tabs { margin-left: auto; display: flex; gap: 5px; align-items: center; }
+  .tabs.skins { margin-left: 0; padding-left: 14px; border-left: 1px solid var(--bezel); }
+  .grouplbl {
+    font: 700 9px var(--display); letter-spacing: .2em; text-transform: uppercase;
+    color: var(--faint); margin-right: 3px;
+  }
+  .tabs button {
+    font: 600 11px var(--display); letter-spacing: .12em; text-transform: uppercase;
+    color: var(--muted); background: var(--panel);
+    border: 1px solid var(--bezel); border-radius: 7px; padding: 8px 15px; cursor: pointer;
+    box-shadow: 0 2px 0 var(--ground-deep);
+  }
+  .tabs button:hover { color: var(--text); border-color: var(--bezel-lit); }
+  .tabs button:focus-visible { outline: 2px solid var(--amber); outline-offset: 1px; }
+  .tabs button.on {
+    color: var(--ground-deep); background: var(--amber);
+    border-color: var(--amber); box-shadow: 0 0 14px var(--glow), 0 2px 0 var(--key-edge);
+  }
+  .screen { display: none; }
+  .screen.on { display: block; }
+
+  /* ---------- frame ---------- */
+  .frame-scroll { max-width: 1260px; margin: 0 auto; overflow-x: auto; }
+  .frame {
+    min-width: 980px; height: 700px;
+    display: flex; flex-direction: column;
+    background: var(--panel);
+    border: 1px solid var(--bezel);
+    border-radius: 14px; overflow: hidden;
+    box-shadow: inset 0 1px 0 #ffffff14, 0 30px 70px #00000080;
+  }
+  .mstrip {
+    display: flex; align-items: center; gap: 22px;
+    background: var(--ground-deep);
+    border-bottom: 1px solid var(--bezel);
+    padding: 9px 18px;
+  }
+  .mstrip .brand { display: flex; align-items: center; gap: 10px; font: 700 13px var(--display); letter-spacing: .1em; }
+  .mstrip .brand .gem {
+    width: 22px; height: 22px; border-radius: 6px; display: grid; place-items: center;
+    background: linear-gradient(150deg, var(--amber), var(--deep)); color: var(--on-accent); font-size: 11px;    box-shadow: 0 0 10px var(--glow);
+  }
+  .mstrip .ind { display: flex; align-items: center; gap: 7px; font: 500 10px var(--mono); letter-spacing: .1em; color: var(--muted); }
+  .mstrip .clock { margin-left: auto; font: 700 12px var(--mono); color: var(--amber); letter-spacing: .08em; }
+  .mstrip .clock .lbl { color: var(--faint); font-weight: 400; margin-right: 8px; letter-spacing: .14em; }
+  .fbody { flex: 1; display: grid; grid-template-columns: 206px 1fr 252px; min-height: 0; }
+
+  /* sidebar */
+  .side { background: var(--ground); border-right: 1px solid var(--bezel); display: flex; flex-direction: column; padding: 14px 10px; }
+  .nav { display: flex; flex-direction: column; gap: 3px; }
+  .nav a {
+    display: flex; align-items: center; gap: 10px;
+    color: var(--muted); text-decoration: none;
+    padding: 8px 11px; border-radius: 7px;
+    font: 600 11px var(--display); letter-spacing: .12em; text-transform: uppercase;
+    border: 1px solid transparent;
+  }
+  .nav a .ic { width: 15px; text-align: center; }
+  .nav a:hover { color: var(--text); background: var(--panel); }
+  .nav a.cur { color: var(--amber); background: var(--panel); border-color: var(--bezel); box-shadow: inset 2px 0 0 var(--amber); }
+  .nav a .badge { margin-left: auto; font: 700 10px var(--mono); background: var(--amber-dim); color: var(--amber); border-radius: 5px; padding: 1px 6px; }
+  .side .spacer { flex: 1; }
+  .kbd-hint { display: flex; align-items: center; gap: 8px; color: var(--faint); font-size: 11.5px; padding: 8px 10px; border: 1px dashed var(--bezel); border-radius: 7px; }
+  kbd { font: 500 10.5px var(--mono); background: var(--panel-2); border: 1px solid var(--bezel-lit); border-bottom-width: 2px; border-radius: 5px; padding: 1px 5px; color: var(--muted); }
+  .key {
+    display: flex; justify-content: center; align-items: center; gap: 8px;
+    font: 700 11.5px var(--display); letter-spacing: .1em; text-transform: uppercase;
+    border-radius: 8px; padding: 10px 0; cursor: pointer;
+    background: linear-gradient(180deg, var(--amber), var(--key-lo)); color: var(--on-accent);
+    border: 1px solid var(--key-edge); box-shadow: 0 3px 0 var(--key-shadow), 0 0 16px var(--glow-soft);
+    margin-top: 10px;
+  }
+  .key:hover { filter: brightness(1.06); }
+  .key:active { transform: translateY(2px); box-shadow: 0 1px 0 var(--key-shadow); }
+  .key:focus-visible { outline: 2px solid #fff; outline-offset: -3px; }
+
+  /* main */
+  .main { display: flex; flex-direction: column; min-width: 0; background: var(--panel); }
+  .topbar { display: flex; align-items: center; gap: 10px; padding: 11px 18px; border-bottom: 1px solid var(--bezel); background: var(--panel-2); }
+  .crumb { font: 700 12px var(--display); letter-spacing: .1em; text-transform: uppercase; }
+  .crumb .sep { color: var(--faint); margin: 0 4px; }
+  .chip { font: 500 11px var(--mono); color: var(--ice); background: var(--ice-dim); border: 1px solid var(--ice-line); border-radius: 6px; padding: 3px 9px; white-space: nowrap; }
+  .chip.plain { color: var(--muted); background: var(--ground); border-color: var(--bezel); }
+  .topbar .right { margin-left: auto; display: flex; gap: 8px; align-items: center; }
+  .ghost {
+    font: 600 10.5px var(--display); letter-spacing: .1em; text-transform: uppercase;
+    color: var(--muted); background: var(--ground);
+    border: 1px solid var(--bezel-lit); border-radius: 7px; padding: 7px 13px; cursor: pointer;
+    box-shadow: 0 2px 0 var(--ground-deep);
+  }
+  .ghost:hover { color: var(--text); }
+  .ghost:focus-visible { outline: 2px solid var(--amber); outline-offset: 1px; }
+  .ghost.stop {
+    color: var(--orange); border-color: var(--orange-line);
+    background: repeating-linear-gradient(45deg, var(--orange-stripe) 0 6px, transparent 6px 12px), var(--ground);
+  }
+  .ghost.stop:hover { color: #fff; background: var(--orange); border-color: var(--orange); }
+
+  /* rail */
+  .rail { border-left: 1px solid var(--bezel); background: var(--ground); padding: 16px 13px; display: flex; flex-direction: column; gap: 20px; overflow-y: auto; }
+  .rail h3 { margin: 0 0 10px; font: 700 10px var(--display); letter-spacing: .2em; color: var(--faint); }
+  .station {
+    background: var(--panel); border: 1px solid var(--bezel); border-radius: 9px;
+    padding: 10px 12px; margin-bottom: 8px;
+    box-shadow: inset 0 1px 0 #ffffff10;
+    display: grid; grid-template-columns: auto 1fr auto; gap: 4px 10px; align-items: center;
+  }
+  .callsign {
+    grid-row: span 2; width: 36px; height: 36px; border-radius: 8px;
+    display: grid; place-items: center; font: 700 9.5px var(--display);
+    color: var(--on-accent); letter-spacing: .04em;
+  }
+  .callsign.c { background: linear-gradient(150deg, var(--amber), var(--deep)); box-shadow: 0 0 10px var(--amber-line); }
+  .callsign.r { background: linear-gradient(150deg, var(--ice), var(--r-deep)); box-shadow: 0 0 10px var(--ice-line); }
+  .station .nm { font: 600 12.5px var(--display); letter-spacing: .04em; }
+  .station .md { grid-column: 2 / 4; font: 400 10px var(--mono); color: var(--faint); }
+  .tlm { display: flex; gap: 8px; align-items: baseline; padding: 7px 3px; border-bottom: 1px solid var(--panel-2); font-size: 12px; }
+  .tlm:last-child { border-bottom: 0; }
+  .tlm .st { font: 700 9px var(--mono); border-radius: 4px; padding: 1.5px 6px; flex: none; letter-spacing: .08em; }
+  .st.run  { color: var(--mint); background: var(--mint-dim); }
+  .st.hold { color: var(--orange); background: var(--orange-dim); }
+  .st.pad  { color: var(--muted); background: var(--panel-2); }
+  .tlm .t { color: var(--muted); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+  /* ---------- chat / flight log ---------- */
+  .chatlog { flex: 1; overflow-y: auto; padding: 20px 22px; display: flex; flex-direction: column; gap: 13px; }
+  .msg.user {
+    align-self: flex-end; max-width: 68%;
+    background: var(--panel-3); border: 1px solid var(--bezel-lit);
+    border-radius: 11px 11px 3px 11px; padding: 10px 14px;
+    box-shadow: inset 0 1px 0 #ffffff12;
+  }
+  .msg.user .tag { font: 700 9px var(--display); letter-spacing: .18em; color: var(--ice); display: block; margin-bottom: 3px; }
+  .msg.bot {
+    align-self: flex-start; width: 100%;
+    background: var(--ground); border: 1px solid var(--bezel);
+    border-radius: 3px 11px 11px 11px; padding: 11px 14px 10px 16px;
+    position: relative; box-shadow: inset 0 1px 0 #ffffff0d;
+  }
+  .msg.bot::before { content: ""; position: absolute; left: 0; top: 10px; bottom: 10px; width: 3px; border-radius: 3px; }
+  .msg.bot.claude::before { background: var(--amber); box-shadow: 0 0 8px var(--glow-strong); }
+  .msg.bot.reviewer::before { background: var(--ice); box-shadow: 0 0 8px var(--r-glow); }
+  .mhead { display: flex; align-items: center; gap: 9px; margin-bottom: 6px; }
+  .mhead .who { font: 700 12px var(--display); letter-spacing: .1em; text-transform: uppercase; }
+  .claude .mhead .who { color: var(--amber); }
+  .reviewer .mhead .who { color: var(--ice); }
+  .mhead .cs { font: 500 9px var(--mono); color: var(--faint); border: 1px solid var(--bezel); border-radius: 4px; padding: 0 5px; letter-spacing: .1em; }
+  .mhead .model { font: 400 10px var(--mono); color: var(--faint); }
+  .tools { display: flex; flex-direction: column; gap: 3px; margin: 8px 0; }
+  .tool { display: flex; align-items: center; gap: 8px; font: 400 11.5px var(--mono); color: var(--muted); }
+  .tool .ti { color: var(--amber); opacity: .7; font-size: 9px; }
+  .tool .ok { color: var(--mint); margin-left: 4px; font-weight: 500; }
+  .mbody { font-size: 13.5px; }
+  .mbody code { font: 500 12px var(--mono); background: var(--panel-2); border: 1px solid var(--bezel); border-radius: 5px; padding: 1px 5px; color: var(--ice); }
+  .mbody b { color: var(--orange); }
+  .mfoot { margin-top: 9px; padding-top: 8px; border-top: 1px dashed var(--bezel); display: flex; gap: 16px; font: 500 11px var(--mono); color: var(--faint); letter-spacing: .04em; }
+  .mfoot .okf { color: var(--mint); }
+  .mfoot .tplus { color: var(--amber); }
+  .relay {
+    align-self: center; max-width: 92%;
+    display: flex; align-items: center; gap: 11px;
+    border: 1px solid var(--bezel); border-radius: 8px;
+    background: linear-gradient(90deg, var(--amber-dim), transparent 30%, transparent 70%, var(--ice-dim));
+    padding: 8px 16px; font-size: 12.5px; color: var(--muted);
+  }
+  .relay .hand { font: 700 9px var(--display); letter-spacing: .2em; color: var(--amber); border: 1px solid var(--amber-line); border-radius: 4px; padding: 2px 7px; flex: none; background: var(--ground-deep); }
+  .relay .from.c { color: var(--amber); font: 700 11.5px var(--display); letter-spacing: .06em; }
+  .relay .from.r { color: var(--ice); font: 700 11.5px var(--display); letter-spacing: .06em; }
+  .relay .arrow { color: var(--faint); font-family: var(--mono); }
+  .relay.rtl { background: linear-gradient(90deg, var(--ice-dim), transparent 30%, transparent 70%, var(--amber-dim)); }
+  .relay.rtl .hand { color: var(--ice); border-color: var(--ice-line); }
+  .cursor { display: inline-block; width: 7px; height: 15px; vertical-align: -2px; background: var(--amber); border-radius: 1px; box-shadow: 0 0 7px var(--amber); animation: blink 1.1s steps(2) infinite; }
+  @keyframes blink { 50% { opacity: 0; } }
+
+  /* composer */
+  .composer { position: relative; border-top: 1px solid var(--bezel); background: var(--panel-2); padding: 12px 16px; display: flex; gap: 10px; align-items: center; }
+  .picker { display: flex; align-items: center; gap: 8px; background: var(--ground); border: 1px solid var(--bezel-lit); border-radius: 7px; padding: 8px 12px; font: 700 10.5px var(--display); letter-spacing: .1em; cursor: pointer; box-shadow: 0 2px 0 var(--ground-deep); }
+  .picker .car { color: var(--faint); font-size: 9px; }
+  .input { flex: 1; background: var(--ground-deep); border: 1px solid var(--bezel); border-radius: 7px; padding: 10px 13px; color: var(--text); font: 400 13px var(--mono); box-shadow: inset 0 2px 6px #0006; }
+  .input .ph { color: var(--faint); }
+  .send {
+    background: linear-gradient(180deg, var(--amber), var(--key-lo)); color: var(--on-accent);
+    border: 1px solid var(--key-edge); border-radius: 7px;
+    font: 700 11px var(--display); letter-spacing: .12em; text-transform: uppercase;
+    padding: 10px 18px; cursor: pointer; box-shadow: 0 3px 0 var(--key-shadow);
+  }
+  .send:active { transform: translateY(2px); box-shadow: 0 1px 0 var(--key-shadow); }
+  .pop { position: absolute; bottom: calc(100% + 8px); left: 130px; background: var(--panel-2); border: 1px solid var(--bezel-lit); border-radius: 9px; min-width: 200px; overflow: hidden; box-shadow: 0 14px 34px #000a, inset 0 1px 0 #ffffff12; }
+  .pop .it { display: flex; align-items: center; gap: 10px; padding: 9px 13px; font: 600 12px var(--display); letter-spacing: .05em; cursor: pointer; }
+  .pop .it .callsign { width: 20px; height: 20px; font-size: 7px; grid-row: auto; }
+  .pop .it.sel { background: var(--amber-dim); color: var(--amber); }
+  .pop .hint { padding: 5px 13px 7px; color: var(--faint); font-size: 10px; border-top: 1px solid var(--bezel); font-family: var(--mono); }
+
+  /* ---------- workbench ---------- */
+  .wb { flex: 1; overflow-y: auto; padding: 22px; }
+  .wb h2 { margin: 0 0 4px; font: 700 20px var(--display); letter-spacing: .02em; text-wrap: balance; }
+  .wb h2 .mint { color: var(--mint); }
+  .wb .sub { color: var(--muted); font-size: 13px; margin-bottom: 18px; }
+  .gauges { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin-bottom: 20px; }
+  .gauge {
+    display: flex; align-items: center; gap: 12px;
+    background: var(--ground); border: 1px solid var(--bezel); border-radius: 10px;
+    padding: 11px 13px; box-shadow: inset 0 1px 0 #ffffff0d;
+  }
+  .gauge svg { flex: none; } .g-track { stroke: var(--panel-3); } .g-val { stroke-linecap: round; } .g-mint { stroke: var(--mint); } .g-amber { stroke: var(--amber); } .g-orange { stroke: var(--orange); } .g-ice { stroke: var(--ice); }
+  .gauge .v { font: 700 17px var(--display); font-variant-numeric: tabular-nums; line-height: 1.15; }
+  .gauge .k { color: var(--faint); font: 600 9px var(--display); letter-spacing: .16em; }
+  .sect { margin: 0 0 8px; font: 700 10px var(--display); letter-spacing: .2em; color: var(--faint); }
+  .alert {
+    display: flex; align-items: center; gap: 13px;
+    background: var(--ground); border: 1px solid var(--orange-line); border-radius: 10px;
+    padding: 12px 14px 12px 0; margin-bottom: 20px; overflow: hidden;
+  }
+  .alert .hz {
+    align-self: stretch; width: 14px; flex: none;
+    background: repeating-linear-gradient(-45deg, var(--orange) 0 7px, var(--ground-deep) 7px 14px);
+    border-right: 1px solid var(--orange-line);
+  }
+  .alert .t b { font: 600 13.5px var(--body); }
+  .alert .t .lbl { display: block; font: 700 9px var(--display); letter-spacing: .2em; color: var(--orange); margin-bottom: 2px; }
+  .alert .t .d { color: var(--muted); font-size: 12.5px; }
+  .alert .open { margin-left: auto; flex: none; }
+  .slist { display: flex; flex-direction: column; border: 1px solid var(--bezel); border-radius: 10px; overflow: hidden; margin-bottom: 20px; }
+  .srow { display: grid; grid-template-columns: 1.35fr auto 1fr auto auto; gap: 14px; align-items: center; padding: 10px 14px; background: var(--ground); border-bottom: 1px solid var(--panel-2); font-size: 13px; }
+  .srow:last-child { border-bottom: 0; }
+  .srow:hover { background: var(--panel-2); cursor: pointer; }
+  .srow .nm b { font: 600 13px var(--display); letter-spacing: .02em; }
+  .srow .nm .id { font: 400 10px var(--mono); color: var(--faint); margin-left: 8px; }
+  .davatars { display: flex; }
+  .davatars .callsign { width: 19px; height: 19px; font-size: 6.5px; border-radius: 5px; grid-row: auto; border: 2px solid var(--ground); margin-left: -6px; }
+  .davatars .callsign:first-child { margin-left: 0; }
+  .srow .last { color: var(--muted); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .srow .cost { font: 500 11px var(--mono); color: var(--faint); }
+  .pill { font: 700 9px var(--display); letter-spacing: .14em; border-radius: 5px; padding: 3px 9px; }
+  .pill.run { color: var(--mint); background: var(--mint-dim); border: 1px solid var(--mint-line); }
+  .pill.hold { color: var(--orange); background: var(--orange-dim); border: 1px solid var(--orange-line); }
+  .pill.done { color: var(--muted); background: var(--panel-2); border: 1px solid var(--bezel); }
+  .quick { display: flex; gap: 10px; align-items: center; background: var(--panel-2); border: 1px solid var(--bezel); border-radius: 10px; padding: 10px 12px; }
+
+  /* ---------- board ---------- */
+  .board { flex: 1; overflow: auto; padding: 16px; display: grid; grid-template-columns: repeat(4, minmax(168px, 1fr)); gap: 10px; align-content: start; }
+  .col h4 { margin: 0 0 3px; font: 700 10.5px var(--display); letter-spacing: .18em; color: var(--text); display: flex; gap: 8px; align-items: center; }
+  .col .colsub { font: 400 10px var(--mono); color: var(--faint); margin: 0 0 10px; }
+  .col h4 .n { font: 700 10px var(--mono); background: var(--panel-2); border: 1px solid var(--bezel); border-radius: 5px; padding: 0 6px; }
+  .col.c-run h4 { color: var(--mint); }
+  .col.c-hold h4 { color: var(--orange); }
+  .col.c-pad h4 { color: var(--ice); }
+  .card { background: var(--ground); border: 1px solid var(--bezel); border-radius: 9px; padding: 11px 12px; margin-bottom: 10px; cursor: pointer; box-shadow: inset 0 1px 0 #ffffff0a; }
+  .card:hover { border-color: var(--bezel-lit); }
+  .card .cn { font: 600 13px var(--display); letter-spacing: .02em; margin-bottom: 2px; }
+  .card .cid { font: 400 9.5px var(--mono); color: var(--faint); }
+  .card .meta { display: flex; align-items: center; gap: 8px; margin-top: 9px; }
+  .card .meta .cost { margin-left: auto; font: 500 10px var(--mono); color: var(--faint); }
+  .card.running { border-left: 3px solid var(--mint); }
+  .card.needy { border-left: 3px solid var(--orange); }
+  .card.queued { border-left: 3px solid var(--ice); }
+  .card .note { font-size: 11.5px; color: var(--muted); margin-top: 6px; }
+
+  /* ---------- mobile ---------- */
+  .mobile-wrap { display: flex; justify-content: center; padding: 8px 0 20px; }
+  .phone {
+    width: 384px; height: 724px; border-radius: 40px;
+    border: 1px solid var(--bezel-lit); background: var(--ground);
+    box-shadow: 0 34px 80px #000a, inset 0 0 0 7px #04090F, 0 0 40px var(--glow-soft);
+    overflow: hidden; display: flex; flex-direction: column;
+  }
+  .phone .sb { display: flex; justify-content: space-between; padding: 15px 26px 5px; font: 600 11px var(--mono); color: var(--muted); }
+  .phone .ph-head { display: flex; align-items: center; gap: 9px; padding: 8px 16px 10px; border-bottom: 1px solid var(--bezel); background: var(--ground-deep); }
+  .phone .ph-head b { font: 700 13px var(--display); letter-spacing: .06em; }
+  .phone .chatlog { padding: 14px; gap: 10px; }
+  .phone .msg.bot { padding: 9px 11px 8px 13px; }
+  .phone .mbody { font-size: 12.5px; }
+  .phone .relay { font-size: 11px; padding: 6px 12px; }
+  .shortcuts { display: flex; gap: 7px; padding: 9px 12px 2px; overflow-x: auto; scrollbar-width: none; }
+  .shortcuts::-webkit-scrollbar { display: none; }
+  .sc { flex: none; font: 600 10.5px var(--mono); color: var(--muted); background: var(--panel-2); border: 1px solid var(--bezel); border-radius: 7px; padding: 5px 12px; box-shadow: 0 2px 0 var(--ground-deep); }
+  .sc.stop { color: var(--orange); border-color: var(--orange-line); }
+  .sc.at { color: var(--amber); }
+  .sc.at2 { color: var(--ice); }
+  .phone .composer { border-top: 0; padding: 8px 12px 18px; background: var(--ground); }
+  .phone .input { font-size: 12px; }
+  .phone .send { padding: 9px 14px; }
+
+  .legend { max-width: 1260px; margin: 20px auto 0; display: flex; flex-wrap: wrap; gap: 8px 18px; color: var(--faint); font-size: 11.5px; align-items: center; }
+  .legend .sw { display: inline-flex; align-items: center; gap: 6px; }
+  .legend .b { width: 10px; height: 10px; border-radius: 3px; display: inline-block; }
+</style>
+
+<header class="proto">
+  <h1>Codemux <span class="dim">Mission Console</span></h1>
+  <span class="note">phase-1 design prototype · static mock · no live functionality</span>
+  <nav class="tabs" aria-label="Prototype screens">
+    <span class="grouplbl">Screen</span>
+    <button class="on" data-s="s-work">Workbench</button>
+    <button data-s="s-chat">Session</button>
+    <button data-s="s-board">Board</button>
+    <button data-s="s-mobile">Mobile</button>
+  </nav>
+  <nav class="tabs skins" aria-label="Skins">
+    <span class="grouplbl">Colors</span>
+    <button class="on" data-k="">Amber</button>
+    <button data-k="aurora">Aurora</button>
+    <button data-k="daybreak">Daybreak</button>
+  </nav>
+</header>
+
+<!-- ============ WORKBENCH ============ -->
+<section class="screen on" id="s-work">
+<div class="frame-scroll"><div class="frame">
+  <div class="mstrip">
+    <span class="brand"><span class="gem">◆</span>CODEMUX</span>
+    <span class="ind"><span class="lamp on-mint"></span>SYS NOMINAL</span>
+    <span class="ind"><span class="lamp on-mint"></span>LINK · WEB</span>
+    <span class="ind"><span class="lamp on-amber"></span>CREW 2/2</span>
+    <span class="clock"><span class="lbl">MISSION CLOCK</span>T+ 02:14:09</span>
+  </div>
+  <div class="fbody">
+  <aside class="side">
+    <nav class="nav">
+      <a class="cur" href="#"><span class="ic">▦</span>Workbench</a>
+      <a href="#"><span class="ic">◉</span>Sessions<span class="badge">3</span></a>
+      <a href="#"><span class="ic">⬡</span>Crew</a>
+      <a href="#"><span class="ic">⏱</span>Schedules</a>
+    </nav>
+    <div class="spacer"></div>
+    <div class="kbd-hint"><kbd>⌘K</kbd> Search anything</div>
+    <button class="key">＋ New session</button>
+  </aside>
+
+  <div class="main">
+    <div class="topbar">
+      <span class="crumb">Workbench</span>
+      <span class="chip">~/projects/expense-demo</span>
+      <div class="right"><span class="chip plain">daemon up 2h 14m</span></div>
+    </div>
+    <div class="wb">
+      <h2>All systems <span class="mint">nominal</span>.</h2>
+      <div class="sub">2 crew online · 1 session in flight · 1 item holding for your call</div>
+
+      <div class="gauges">
+        <div class="gauge">
+          <svg width="44" height="44" viewBox="0 0 44 44"><circle cx="22" cy="22" r="17" fill="none" class="g-track" stroke-width="5"/><circle cx="22" cy="22" r="17" fill="none" class="g-val g-mint" stroke-width="5" stroke-dasharray="107 107" stroke-linecap="round" transform="rotate(-90 22 22)"/></svg>
+          <span><span class="v">2/2</span><br><span class="k">CREW ONLINE</span></span>
+        </div>
+        <div class="gauge">
+          <svg width="44" height="44" viewBox="0 0 44 44"><circle cx="22" cy="22" r="17" fill="none" class="g-track" stroke-width="5"/><circle cx="22" cy="22" r="17" fill="none" class="g-val g-amber" stroke-width="5" stroke-dasharray="36 107" stroke-linecap="round" transform="rotate(-90 22 22)"/></svg>
+          <span><span class="v">1/3</span><br><span class="k">IN FLIGHT</span></span>
+        </div>
+        <div class="gauge">
+          <svg width="44" height="44" viewBox="0 0 44 44"><circle cx="22" cy="22" r="17" fill="none" class="g-track" stroke-width="5"/><circle cx="22" cy="22" r="17" fill="none" class="g-val g-orange" stroke-width="5" stroke-dasharray="27 107" stroke-linecap="round" transform="rotate(-90 22 22)"/></svg>
+          <span><span class="v">1</span><br><span class="k">ON HOLD — YOU</span></span>
+        </div>
+        <div class="gauge">
+          <svg width="44" height="44" viewBox="0 0 44 44"><circle cx="22" cy="22" r="17" fill="none" class="g-track" stroke-width="5"/><circle cx="22" cy="22" r="17" fill="none" class="g-val g-ice" stroke-width="5" stroke-dasharray="58 107" stroke-linecap="round" transform="rotate(-90 22 22)"/></svg>
+          <span><span class="v">$9.12</span><br><span class="k">SPEND · TODAY</span></span>
+        </div>
+      </div>
+
+      <div class="sect">ACTION REQUIRED</div>
+      <div class="alert">
+        <div class="hz"></div>
+        <div class="t">
+          <span class="lbl">HOLD · AWAITING FLIGHT DIRECTOR</span>
+          <b>reviewer found a CSV-injection risk in csv-export</b>
+          <div class="d">Your call: ship the leading-quote fix, or accept as-is · 12 min ago</div>
+        </div>
+        <button class="ghost open">Open session</button>
+      </div>
+
+      <div class="sect">FLIGHT LOG</div>
+      <div class="slist">
+        <div class="srow">
+          <span class="nm"><b>csv-export</b><span class="id">#tmxdbvqyl</span></span>
+          <span class="davatars"><span class="callsign c">BLD</span><span class="callsign r">REV</span></span>
+          <span class="last">claude ⚙ npx vitest run — streaming…</span>
+          <span class="cost">$1.87</span>
+          <span class="pill run">IN FLIGHT</span>
+        </div>
+        <div class="srow">
+          <span class="nm"><b>monthly-summary</b><span class="id">#tmxdax4d0</span></span>
+          <span class="davatars"><span class="callsign c">BLD</span><span class="callsign r">REV</span></span>
+          <span class="last">reviewer: no correctness bugs — good to commit</span>
+          <span class="cost">$8.44</span>
+          <span class="pill hold">HOLD</span>
+        </div>
+        <div class="srow">
+          <span class="nm"><b>delete-expense</b><span class="id">#tmxdbqj65</span></span>
+          <span class="davatars"><span class="callsign c">BLD</span><span class="callsign r">REV</span></span>
+          <span class="last">✓ built, reviewed, 12/12 tests green</span>
+          <span class="cost">$1.65</span>
+          <span class="pill done">SPLASHDOWN</span>
+        </div>
+      </div>
+
+      <div class="sect">LAUNCH A TASK</div>
+      <div class="quick">
+        <span class="picker"><span class="lamp on-amber"></span>CLAUDE <span class="car">▾</span></span>
+        <span class="picker">▦ EXPENSE-DEMO <span class="car">▾</span></span>
+        <span class="input"><span class="ph">Describe a task…</span></span>
+        <button class="send">Launch</button>
+      </div>
+    </div>
+  </div>
+
+  <aside class="rail">
+    <div>
+      <h3>CREW STATIONS</h3>
+      <div class="station"><span class="callsign c">BLD-1</span><span class="nm">CLAUDE</span><span class="lamp on-amber"></span><span class="md">claude-fable-5 · builder · WORKING</span></div>
+      <div class="station"><span class="callsign r">REV-2</span><span class="nm">REVIEWER</span><span class="lamp"></span><span class="md">claude-sonnet-5 · review · STANDBY</span></div>
+    </div>
+    <div>
+      <h3>TELEMETRY</h3>
+      <div class="tlm"><span class="st run">FLT</span><span class="t">csv-export · claude fixing</span></div>
+      <div class="tlm"><span class="st hold">HLD</span><span class="t">monthly-summary · your call</span></div>
+      <div class="tlm"><span class="st pad">PAD</span><span class="t">docs-refresh · waiting</span></div>
+    </div>
+  </aside>
+  </div>
+</div></div>
+</section>
+
+<!-- ============ SESSION ============ -->
+<section class="screen" id="s-chat">
+<div class="frame-scroll"><div class="frame">
+  <div class="mstrip">
+    <span class="brand"><span class="gem">◆</span>CODEMUX</span>
+    <span class="ind"><span class="lamp on-mint"></span>SYS NOMINAL</span>
+    <span class="ind"><span class="lamp on-amber"></span>BLD-1 WORKING</span>
+    <span class="ind"><span class="lamp"></span>REV-2 STANDBY</span>
+    <span class="clock"><span class="lbl">SESSION CLOCK</span>T+ 00:02:41</span>
+  </div>
+  <div class="fbody">
+  <aside class="side">
+    <nav class="nav">
+      <a href="#"><span class="ic">▦</span>Workbench</a>
+      <a class="cur" href="#"><span class="ic">◉</span>Sessions<span class="badge">3</span></a>
+      <a href="#"><span class="ic">⬡</span>Crew</a>
+      <a href="#"><span class="ic">⏱</span>Schedules</a>
+    </nav>
+    <div class="spacer"></div>
+    <div class="kbd-hint"><kbd>⌘K</kbd> Search anything</div>
+    <button class="key">＋ New session</button>
+  </aside>
+
+  <div class="main">
+    <div class="topbar">
+      <span class="crumb">Sessions <span class="sep">/</span> csv-export</span>
+      <span class="chip">▦ expense-demo ▾</span>
+      <div class="right">
+        <button class="ghost">Web terminal</button>
+        <button class="ghost stop">■ Abort</button>
+      </div>
+    </div>
+
+    <div class="chatlog">
+      <div class="msg user"><span class="tag">FLIGHT DIRECTOR · YOU</span>Add an exportCsv() function that returns all expenses as CSV text with a header row. Add tests and run the suite. Then hand the diff to @reviewer — if there are real issues, send fixes back to @claude.</div>
+
+      <div class="msg bot claude">
+        <div class="mhead"><span class="who">claude</span><span class="cs">BLD-1</span><span class="model">claude-fable-5</span></div>
+        <div class="tools">
+          <div class="tool"><span class="ti">▸</span>Read src/expenses.ts</div>
+          <div class="tool"><span class="ti">▸</span>Edit src/expenses.ts · test/expenses.test.ts</div>
+          <div class="tool"><span class="ti">▸</span>Bash npx vitest run<span class="ok">16 PASS</span></div>
+        </div>
+        <div class="mbody">Added <code>exportCsv()</code> with RFC 4180 escaping (commas, quotes, newlines) and four tests. Full suite is green — handing the diff to the reviewer.</div>
+        <div class="mfoot"><span class="okf">✓ COMPLETE</span><span class="tplus">T+00:44</span><span>$1.38</span></div>
+      </div>
+
+      <div class="relay"><span class="hand">COMM RELAY</span><span class="from c">CLAUDE</span><span class="arrow">▸▸</span><span class="from r">@REVIEWER</span><span>please review the uncommitted diff: new exportCsv() + tests, suite green (16/16)</span></div>
+
+      <div class="msg bot reviewer">
+        <div class="mhead"><span class="who">reviewer</span><span class="cs">REV-2</span><span class="model">claude-sonnet-5</span></div>
+        <div class="tools">
+          <div class="tool"><span class="ti">▸</span>Bash git diff -- src test</div>
+        </div>
+        <div class="mbody">Escaping and tests are correct. One real issue: <code>exportCsv()</code> is open to <b>CSV formula injection</b> — a note like <code>=HYPERLINK(…)</code> executes when the file opens in Excel/Sheets. RFC 4180 quoting doesn't prevent this. Sending the fix back.</div>
+        <div class="mfoot"><span class="okf">✓ COMPLETE</span><span class="tplus">T+01:53</span><span>$0.25</span></div>
+      </div>
+
+      <div class="relay rtl"><span class="hand">COMM RELAY</span><span class="from r">REVIEWER</span><span class="arrow">▸▸</span><span class="from c">@CLAUDE</span><span>prefix values starting with = + − @ or tab with a quote; add a test per trigger</span></div>
+
+      <div class="msg bot claude">
+        <div class="mhead"><span class="who">claude</span><span class="cs">BLD-1</span><span class="model">claude-fable-5</span></div>
+        <div class="tools">
+          <div class="tool"><span class="ti">▸</span>Edit src/expenses.ts</div>
+          <div class="tool"><span class="ti">▸</span>Bash npx vitest run</div>
+        </div>
+        <div class="mbody">Applying the reviewer's fix — neutralizing formula triggers before quoting, plus a test covering all five characters<span class="cursor"></span></div>
+      </div>
+    </div>
+
+    <div class="composer">
+      <div class="pop">
+        <div class="it sel"><span class="callsign r">R</span>@reviewer</div>
+        <div class="it"><span class="callsign c">C</span>@claude</div>
+        <div class="hint">TAB or ENTER to complete</div>
+      </div>
+      <span class="picker"><span class="lamp on-amber"></span>CLAUDE <span class="car">▾</span></span>
+      <span class="input">@rev<span class="cursor"></span></span>
+      <button class="send">Transmit</button>
+    </div>
+  </div>
+
+  <aside class="rail">
+    <div>
+      <h3>CREW · THIS SESSION</h3>
+      <div class="station"><span class="callsign c">BLD-1</span><span class="nm">CLAUDE</span><span class="lamp on-amber"></span><span class="md">fixing · T+12s</span></div>
+      <div class="station"><span class="callsign r">REV-2</span><span class="nm">REVIEWER</span><span class="lamp"></span><span class="md">reviewed ✓ · standby</span></div>
+    </div>
+    <div>
+      <h3>SESSION TELEMETRY</h3>
+      <div class="tlm"><span class="st run">FLT</span><span class="t">turn 3 of 3 · streaming</span></div>
+      <div class="tlm"><span class="st pad">Σ</span><span class="t">T+2:41 · $1.87 total</span></div>
+      <div class="tlm"><span class="st pad">17</span><span class="t">tests green after fix</span></div>
+    </div>
+  </aside>
+  </div>
+</div></div>
+</section>
+
+<!-- ============ BOARD ============ -->
+<section class="screen" id="s-board">
+<div class="frame-scroll"><div class="frame">
+  <div class="mstrip">
+    <span class="brand"><span class="gem">◆</span>CODEMUX</span>
+    <span class="ind"><span class="lamp on-mint"></span>SYS NOMINAL</span>
+    <span class="ind"><span class="lamp on-amber"></span>1 IN FLIGHT</span>
+    <span class="ind"><span class="lamp on-orange"></span>1 HOLD</span>
+    <span class="clock"><span class="lbl">MISSION CLOCK</span>T+ 02:14:09</span>
+  </div>
+  <div class="fbody">
+  <aside class="side">
+    <nav class="nav">
+      <a href="#"><span class="ic">▦</span>Workbench</a>
+      <a class="cur" href="#"><span class="ic">◉</span>Sessions<span class="badge">3</span></a>
+      <a href="#"><span class="ic">⬡</span>Crew</a>
+      <a href="#"><span class="ic">⏱</span>Schedules</a>
+    </nav>
+    <div class="spacer"></div>
+    <div class="kbd-hint"><kbd>⌘K</kbd> Search anything</div>
+    <button class="key">＋ New session</button>
+  </aside>
+
+  <div class="main">
+    <div class="topbar">
+      <span class="crumb">Sessions <span class="sep">/</span> Board</span>
+      <div class="right"><button class="ghost">Table view</button></div>
+    </div>
+    <div class="board">
+      <div class="col c-run">
+        <h4>IN FLIGHT <span class="n">1</span></h4>
+        <p class="colsub">running now</p>
+        <div class="card running">
+          <div class="cn">csv-export</div><div class="cid">#tmxdbvqyl · expense-demo</div>
+          <div class="note">claude applying review fix · vitest running</div>
+          <div class="meta"><span class="davatars"><span class="callsign c">BLD</span><span class="callsign r">REV</span></span><span class="cost">T+2m · $1.87</span></div>
+        </div>
+      </div>
+      <div class="col c-hold">
+        <h4>HOLD <span class="n">1</span></h4>
+        <p class="colsub">needs your call</p>
+        <div class="card needy">
+          <div class="cn">monthly-summary</div><div class="cid">#tmxdax4d0 · expense-demo</div>
+          <div class="note">review finished — your call on the date-format nit</div>
+          <div class="meta"><span class="davatars"><span class="callsign c">BLD</span><span class="callsign r">REV</span></span><span class="cost">14m · $8.44</span></div>
+        </div>
+      </div>
+      <div class="col c-pad">
+        <h4>ON PAD <span class="n">1</span></h4>
+        <p class="colsub">queued</p>
+        <div class="card queued">
+          <div class="cn">docs-refresh</div><div class="cid">#tmxdc1a2b · expense-demo</div>
+          <div class="note">waiting for a free session slot</div>
+          <div class="meta"><span class="davatars"><span class="callsign c">BLD</span></span><span class="cost">queued 3m</span></div>
+        </div>
+      </div>
+      <div class="col">
+        <h4>SPLASHDOWN <span class="n">2</span></h4>
+        <p class="colsub">completed</p>
+        <div class="card">
+          <div class="cn">delete-expense</div><div class="cid">#tmxdbqj65 · expense-demo</div>
+          <div class="note">✓ reviewed — good to commit as-is · 12/12</div>
+          <div class="meta"><span class="davatars"><span class="callsign c">BLD</span><span class="callsign r">REV</span></span><span class="cost">4m · $1.65</span></div>
+        </div>
+        <div class="card">
+          <div class="cn">hello-feature</div><div class="cid">#tmxd96tn6 · scratch</div>
+          <div class="note">✓ hello.py created with greeting function</div>
+          <div class="meta"><span class="davatars"><span class="callsign c">BLD</span></span><span class="cost">11s · $0.66</span></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <aside class="rail">
+    <div>
+      <h3>CREW STATIONS</h3>
+      <div class="station"><span class="callsign c">BLD-1</span><span class="nm">CLAUDE</span><span class="lamp on-amber"></span><span class="md">claude-fable-5 · WORKING</span></div>
+      <div class="station"><span class="callsign r">REV-2</span><span class="nm">REVIEWER</span><span class="lamp"></span><span class="md">claude-sonnet-5 · STANDBY</span></div>
+    </div>
+    <div>
+      <h3>TODAY</h3>
+      <div class="tlm"><span class="st run">5</span><span class="t">missions completed</span></div>
+      <div class="tlm"><span class="st pad">Σ</span><span class="t">$9.12 crew spend</span></div>
+      <div class="tlm"><span class="st pad">46</span><span class="t">tests written by crew</span></div>
+    </div>
+  </aside>
+  </div>
+</div></div>
+</section>
+
+<!-- ============ MOBILE ============ -->
+<section class="screen" id="s-mobile">
+<div class="mobile-wrap">
+  <div class="phone">
+    <div class="sb"><span>21:47</span><span>▲▲ ⌁ ▊</span></div>
+    <div class="ph-head">
+      <span class="lamp on-amber"></span><b>CSV-EXPORT</b><span class="chip plain" style="font-size:9.5px">COMMS LINK</span>
+      <span style="margin-left:auto"><button class="ghost stop" style="padding:4px 10px;font-size:9.5px">■ Abort</button></span>
+    </div>
+    <div class="chatlog">
+      <div class="msg user" style="font-size:12.5px"><span class="tag">YOU</span>…hand the diff to @reviewer — if there are real issues, send fixes back to @claude.</div>
+      <div class="msg bot claude">
+        <div class="mhead"><span class="who">claude</span><span class="cs">BLD-1</span></div>
+        <div class="tools"><div class="tool"><span class="ti">▸</span>vitest run<span class="ok">16 PASS</span></div></div>
+        <div class="mbody">Added <code>exportCsv()</code> + tests. Handing to the reviewer.</div>
+        <div class="mfoot"><span class="okf">✓</span><span class="tplus">T+44s</span><span>$1.38</span></div>
+      </div>
+      <div class="relay"><span class="hand">RELAY</span><span class="from c">CLAUDE</span><span class="arrow">▸▸</span><span class="from r">@REVIEWER</span></div>
+      <div class="msg bot reviewer">
+        <div class="mhead"><span class="who">reviewer</span><span class="cs">REV-2</span></div>
+        <div class="mbody">One real issue: CSV formula injection. Sending the fix back.</div>
+        <div class="mfoot"><span class="okf">✓</span><span class="tplus">T+1:53</span><span>$0.25</span></div>
+      </div>
+      <div class="msg bot claude">
+        <div class="mhead"><span class="who">claude</span><span class="cs">BLD-1</span></div>
+        <div class="mbody">Applying the fix<span class="cursor"></span></div>
+      </div>
+    </div>
+    <div class="shortcuts">
+      <span class="sc stop">■ abort</span><span class="sc">status</span><span class="sc at">@claude</span><span class="sc at2">@reviewer</span><span class="sc">/term</span><span class="sc">/new</span>
+    </div>
+    <div class="composer">
+      <span class="input"><span class="ph">Transmit to crew…</span></span>
+      <button class="send">➤</button>
+    </div>
+  </div>
+</div>
+</section>
+
+<footer class="legend">
+  <span class="sw"><span class="b" style="background:var(--amber)"></span>claude · BLD-1</span>
+  <span class="sw"><span class="b" style="background:var(--ice)"></span>reviewer · REV-2</span>
+  <span class="sw"><span class="b" style="background:var(--mint)"></span>nominal / pass</span>
+  <span class="sw"><span class="b" style="background:var(--orange)"></span>hold · action required</span>
+  <span>palette and type follow the selected skin — same console, three liveries</span>
+</footer>
+
+<script>
+  const tabs = document.querySelectorAll('.tabs:not(.skins) button');
+  tabs.forEach(btn => btn.addEventListener('click', () => {
+    tabs.forEach(b => b.classList.toggle('on', b === btn));
+    document.querySelectorAll('.screen').forEach(s =>
+      s.classList.toggle('on', s.id === btn.dataset.s));
+  }));
+  const skins = document.querySelectorAll('.skins button');
+  skins.forEach(btn => btn.addEventListener('click', () => {
+    skins.forEach(b => b.classList.toggle('on', b === btn));
+    if (btn.dataset.k) document.documentElement.dataset.skin = btn.dataset.k;
+    else delete document.documentElement.dataset.skin;
+  }));
+</script>

@@ -8,6 +8,7 @@ import type {
   AgentRunner,
   IncomingMessage,
   PlatformConnector,
+  RunStats,
   SessionSnapshot,
   ThreadRef,
 } from './types.js';
@@ -25,6 +26,9 @@ interface SessionState {
   lastActivity: number;
   abort?: AbortController;
   renderer?: StreamRenderer;
+  awaitingReply: boolean;
+  costUsd: number;
+  turns: number;
 }
 
 interface Logger {
@@ -85,6 +89,8 @@ export class SessionManager {
   private readonly agentNames: string[];
   private agentSends = new Map<string, number[]>();
   private readonly projects: ProjectIndex;
+  private totalSpend = 0;
+  private totalTurns = 0;
 
   constructor(
     private readonly agentConfig: AgentConfig,
@@ -181,11 +187,16 @@ export class SessionManager {
         queue: [],
         claudeSessionId: this.store.get(sessionKey)?.claudeSessionId,
         lastActivity: Date.now(),
+        awaitingReply: false,
+        costUsd: 0,
+        turns: 0,
       };
       this.sessions.set(sessionKey, session);
     }
     session.threadRef = msg.threadRef;
     session.lastActivity = Date.now();
+    // A human (or another agent) spoke: the thread no longer waits on them.
+    for (const s of this.threadSessions(msg.threadKey)) s.awaitingReply = false;
 
     if (session.status !== 'idle') {
       session.queue.push({ ...msg, text: routed.text });
@@ -365,6 +376,13 @@ export class SessionManager {
           session.claudeSessionId = ev.sessionId;
           this.store.set(session.sessionKey, ev.sessionId, session.cwd);
         }
+        if (ev.type === 'result') {
+          session.turns += 1;
+          session.costUsd += ev.costUsd ?? 0;
+          session.awaitingReply = true;
+          this.totalTurns += 1;
+          this.totalSpend += ev.costUsd ?? 0;
+        }
         await renderer.onEvent(ev);
       }
     } catch (err) {
@@ -452,7 +470,14 @@ export class SessionManager {
       claudeSessionId: s.claudeSessionId,
       idleMs: now - s.lastActivity,
       queuedMessages: s.queue.length,
+      awaitingReply: s.awaitingReply,
+      costUsd: s.costUsd,
+      turns: s.turns,
     }));
+  }
+
+  stats(): RunStats {
+    return { spendUsd: this.totalSpend, turnsCompleted: this.totalTurns };
   }
 
   /** Abort all running turns and mark their messages interrupted. */

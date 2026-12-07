@@ -10,36 +10,83 @@ export function defaultSocketPath(): string {
   return join(base, 'codemux', 'daemon.sock');
 }
 
-/** Serve the daemon's status snapshot over a unix socket for `codemux status`. */
-export function startStatusServer(
-  getStatus: () => DaemonStatus,
+export interface StatusRequest {
+  op: 'status';
+}
+
+/** An agent session (or tool) posting into its thread, possibly mentioning another agent. */
+export interface SendRequest {
+  op: 'send';
+  threadKey: string;
+  from: string;
+  text: string;
+}
+
+export type IpcRequest = StatusRequest | SendRequest;
+
+export interface SendResult {
+  ok: boolean;
+  error?: string;
+}
+
+export interface IpcHandlers {
+  status: () => DaemonStatus;
+  send: (req: SendRequest) => Promise<SendResult>;
+}
+
+/**
+ * JSON-lines request/response over a unix socket: one request per
+ * connection, one JSON response, then the server closes the stream.
+ * Serves `codemux status` and in-session `codemux send`.
+ */
+export function startIpcServer(
+  handlers: IpcHandlers,
   socketPath: string = defaultSocketPath(),
 ): Server {
   mkdirSync(dirname(socketPath), { recursive: true });
   if (existsSync(socketPath)) unlinkSync(socketPath); // stale socket from a crash
   const server = createServer((conn) => {
-    conn.end(JSON.stringify(getStatus()));
+    let buf = '';
+    const respond = (payload: unknown) => conn.end(JSON.stringify(payload));
+    conn.on('data', (chunk) => {
+      buf += chunk.toString();
+      const nl = buf.indexOf('\n');
+      if (nl === -1) return;
+      void (async () => {
+        try {
+          const req = JSON.parse(buf.slice(0, nl)) as IpcRequest;
+          if (req.op === 'status') respond(handlers.status());
+          else if (req.op === 'send') respond(await handlers.send(req));
+          else respond({ ok: false, error: 'unknown op' });
+        } catch (err) {
+          respond({ ok: false, error: (err as Error).message });
+        }
+      })();
+    });
+    conn.on('error', () => conn.destroy());
   });
   server.listen(socketPath);
   return server;
 }
 
-export function queryStatus(
+export function ipcRequest<T>(
+  req: IpcRequest,
   socketPath: string = defaultSocketPath(),
-  timeoutMs = 2000,
-): Promise<DaemonStatus> {
+  timeoutMs = 5000,
+): Promise<T> {
   return new Promise((resolve, reject) => {
     const conn = createConnection(socketPath);
     let data = '';
     const timer = setTimeout(() => {
       conn.destroy();
-      reject(new Error('status request timed out'));
+      reject(new Error('IPC request timed out'));
     }, timeoutMs);
+    conn.on('connect', () => conn.write(JSON.stringify(req) + '\n'));
     conn.on('data', (chunk) => (data += chunk.toString()));
     conn.on('end', () => {
       clearTimeout(timer);
       try {
-        resolve(JSON.parse(data) as DaemonStatus);
+        resolve(JSON.parse(data) as T);
       } catch (err) {
         reject(err as Error);
       }
@@ -49,4 +96,8 @@ export function queryStatus(
       reject(err);
     });
   });
+}
+
+export function queryStatus(socketPath?: string): Promise<DaemonStatus> {
+  return ipcRequest<DaemonStatus>({ op: 'status' }, socketPath);
 }

@@ -198,6 +198,61 @@ describe('SessionManager', () => {
     await settle(400);
   });
 
+  it('agentSend posts a note and triggers the mentioned agent', async () => {
+    const { connector, runner, manager } = setup({
+      agents: { claude: { runner: 'claude-code' }, reviewer: { runner: 'claude-code' } },
+    });
+    manager.handle(makeMessage({ text: 'build it' }));
+    await settle();
+    const res = await manager.agentSend('fake:chan:1', 'claude', '@reviewer please review the diff');
+    expect(res.ok).toBe(true);
+    await settle();
+    // The note is visible in the thread, attributed to the sender.
+    expect(connector.calls.some((c) => c.text.includes('**claude:** @reviewer'))).toBe(true);
+    // The reviewer ran with the stripped prompt, in the same thread, same cwd.
+    expect(runner.runCount).toBe(2);
+    expect(runner.lastOptions?.prompt).toBe('please review the diff');
+    expect(manager.snapshot().map((s) => s.agent).sort()).toEqual(['claude', 'reviewer']);
+  });
+
+  it('agentSend without a mention posts but triggers nothing', async () => {
+    const { runner, manager } = setup({
+      agents: { claude: { runner: 'claude-code' }, reviewer: { runner: 'claude-code' } },
+    });
+    manager.handle(makeMessage());
+    await settle();
+    const res = await manager.agentSend('fake:chan:1', 'claude', 'halfway done, tests next');
+    expect(res.ok).toBe(true);
+    await settle();
+    expect(runner.runCount).toBe(1); // no second turn
+  });
+
+  it('agentSend ignores self-mentions and unknown threads', async () => {
+    const { runner, manager } = setup({
+      agents: { claude: { runner: 'claude-code' }, reviewer: { runner: 'claude-code' } },
+    });
+    manager.handle(makeMessage());
+    await settle();
+    const self = await manager.agentSend('fake:chan:1', 'claude', '@claude do it again');
+    expect(self.ok).toBe(true);
+    await settle();
+    expect(runner.runCount).toBe(1); // self-mention does not re-trigger
+    const missing = await manager.agentSend('fake:ghost:9', 'claude', '@reviewer hi');
+    expect(missing.ok).toBe(false);
+  });
+
+  it('injects the handoff environment and capability note into runs', async () => {
+    const { runner, manager } = setup({
+      agents: { claude: { runner: 'claude-code' }, reviewer: { runner: 'claude-code' } },
+    });
+    manager.handle(makeMessage());
+    await settle();
+    expect(runner.lastOptions?.env?.CODEMUX_THREAD_KEY).toBe('fake:chan:1');
+    expect(runner.lastOptions?.env?.CODEMUX_AGENT).toBe('claude');
+    expect(runner.lastOptions?.systemPromptAppend).toContain('reviewer');
+    expect(runner.lastOptions?.systemPromptAppend).toContain('send');
+  });
+
   it('reports sessions in the snapshot', async () => {
     const { manager } = setup({ delayMs: 30 });
     manager.handle(makeMessage());

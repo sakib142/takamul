@@ -56,6 +56,16 @@ export class ClaudeCodeRunner implements AgentRunner {
       includePartialMessages: true,
       ...(opts.model ? { model: opts.model } : {}),
       ...(opts.allowedTools?.length ? { allowedTools: opts.allowedTools } : {}),
+      ...(opts.systemPromptAppend
+        ? {
+            systemPrompt: {
+              type: 'preset' as const,
+              preset: 'claude_code' as const,
+              append: opts.systemPromptAppend,
+            },
+          }
+        : {}),
+      ...(opts.env ? { env: { ...process.env, ...opts.env } } : {}),
       ...(opts.resumeSessionId ? { resume: opts.resumeSessionId } : {}),
       ...(opts.allowDangerous ? { allowDangerouslySkipPermissions: true } : {}),
     };

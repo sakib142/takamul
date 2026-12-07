@@ -5,7 +5,7 @@ import { SlackConnector } from './connectors/slack.js';
 import { TelegramConnector } from './connectors/telegram.js';
 import { WebConnector } from './connectors/web.js';
 import { log } from './log.js';
-import { startStatusServer } from './status/ipc.js';
+import { defaultSocketPath, startIpcServer } from './status/ipc.js';
 import { checkAccess } from './core/acl.js';
 import { SessionManager } from './core/session-manager.js';
 import { SessionStore } from './core/session-store.js';
@@ -51,6 +51,7 @@ export class Daemon {
         }
         return decision.cwd;
       },
+      { socketPath: defaultSocketPath(), cliPath: process.argv[1] ?? '' },
     );
   }
 
@@ -72,7 +73,10 @@ export class Daemon {
     }
 
     this.manager.startIdleGc();
-    this.statusServer = startStatusServer(() => this.status());
+    this.statusServer = startIpcServer({
+      status: () => this.status(),
+      send: (req) => this.manager.agentSend(req.threadKey, req.from, req.text),
+    });
     log.info({ platforms: [...this.connectors.keys()] }, 'codemux daemon ready');
   }
 

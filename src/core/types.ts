@@ -90,6 +90,10 @@ export interface AgentRunOptions {
   model?: string;
   /** Permission rules granted without prompting (e.g. ["Bash(npm test:*)"]). */
   allowedTools?: string[];
+  /** Extra text appended to the runner's standard system prompt. */
+  systemPromptAppend?: string;
+  /** Extra environment variables for the session's process. */
+  env?: Record<string, string>;
   abort: AbortSignal;
 }
 

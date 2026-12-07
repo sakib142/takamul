@@ -7,12 +7,14 @@ import type {
   IncomingMessage,
   PlatformConnector,
   SessionSnapshot,
+  ThreadRef,
 } from './types.js';
 
 interface SessionState {
   /** `${threadKey}#${agent}` */
   sessionKey: string;
   threadKey: string;
+  threadRef: ThreadRef;
   agent: string;
   cwd: string;
   status: 'idle' | 'running' | 'waiting';
@@ -31,6 +33,16 @@ interface Logger {
 }
 
 const STOP_COMMANDS = new Set(['stop', '/stop']);
+
+/** Backstop against agents ping-ponging handoffs in one thread. */
+const MAX_AGENT_SENDS_PER_HOUR = 20;
+
+export interface SessionManagerExtras {
+  /** Unix socket path exposed to sessions for `codemux send`. */
+  socketPath?: string;
+  /** Absolute path of the running CLI entry, exposed as CODEMUX_CLI. */
+  cliPath?: string;
+}
 
 /** FIFO counting semaphore for the global concurrent-session cap. */
 class Semaphore {
@@ -69,6 +81,7 @@ export class SessionManager {
   private gcTimer: ReturnType<typeof setInterval> | null = null;
   private stopping = false;
   private readonly agentNames: string[];
+  private agentSends = new Map<string, number[]>();
 
   constructor(
     private readonly agentConfig: AgentConfig,
@@ -78,6 +91,7 @@ export class SessionManager {
     private readonly store: SessionStore,
     private readonly log: Logger,
     private readonly resolveCwd: (msg: IncomingMessage) => string,
+    private readonly extras: SessionManagerExtras = {},
   ) {
     this.semaphore = new Semaphore(agentConfig.maxConcurrentSessions);
     this.agentNames = Object.keys(agents);
@@ -127,11 +141,16 @@ export class SessionManager {
       return;
     }
     if (!session) {
+      // Agents in one thread share its working directory; inherit from a
+      // sibling session when one exists (also what makes agent-to-agent
+      // handoffs work without re-running ACL cwd resolution).
+      const sibling = this.threadSessions(msg.threadKey)[0];
       session = {
         sessionKey,
         threadKey: msg.threadKey,
+        threadRef: msg.threadRef,
         agent,
-        cwd: this.resolveCwd(msg),
+        cwd: sibling?.cwd ?? this.resolveCwd(msg),
         status: 'idle',
         queue: [],
         claudeSessionId: this.store.get(sessionKey)?.claudeSessionId,
@@ -139,6 +158,7 @@ export class SessionManager {
       };
       this.sessions.set(sessionKey, session);
     }
+    session.threadRef = msg.threadRef;
     session.lastActivity = Date.now();
 
     if (session.status !== 'idle') {
@@ -243,6 +263,16 @@ export class SessionManager {
       'starting agent turn',
     );
 
+    const others = this.agentNames.filter((n) => n !== session.agent);
+    const sendHint =
+      `You are "${session.agent}", a codemux chat agent` +
+      (others.length ? ` working alongside other agents: ${others.join(', ')}.` : '.') +
+      ' To post a short note into the chat thread, or to hand work to another agent, run:\n' +
+      '  node "$CODEMUX_CLI" send "<message>"\n' +
+      'A message starting with "@<agent-name> " triggers that agent in this thread, e.g.\n' +
+      '  node "$CODEMUX_CLI" send "@reviewer please review the uncommitted diff"\n' +
+      'Hand off only when the user\'s request calls for it. Your own final reply is posted to the thread automatically — never use send for it.';
+
     try {
       await renderer.start();
       const events = runner.run({
@@ -253,6 +283,13 @@ export class SessionManager {
         allowDangerous: this.agentConfig.dangerouslyAllowAll,
         model: def.model,
         allowedTools: this.agentConfig.allowedTools,
+        systemPromptAppend: sendHint,
+        env: {
+          CODEMUX_THREAD_KEY: session.threadKey,
+          CODEMUX_AGENT: session.agent,
+          ...(this.extras.socketPath ? { CODEMUX_SOCKET: this.extras.socketPath } : {}),
+          ...(this.extras.cliPath ? { CODEMUX_CLI: this.extras.cliPath } : {}),
+        },
         abort: abort.signal,
       });
       for await (const ev of events) {
@@ -286,6 +323,55 @@ export class SessionManager {
       const last = queued[queued.length - 1]!;
       void this.runTurn(session, connector, last, combined);
     }
+  }
+
+  /**
+   * An agent (via `codemux send` inside its session) posts into its thread.
+   * The note is always shown; a leading "@<agent>" mention additionally
+   * triggers that agent — botmux semantics: no mention, no trigger.
+   */
+  async agentSend(
+    threadKey: string,
+    from: string,
+    text: string,
+  ): Promise<{ ok: boolean; error?: string }> {
+    if (this.stopping) return { ok: false, error: 'daemon is shutting down' };
+    const anchor = this.threadSessions(threadKey)[0];
+    if (!anchor) return { ok: false, error: `no active thread ${threadKey}` };
+    const platform = threadKey.split(':', 1)[0]!;
+    const connector = this.connectors.get(platform);
+    if (!connector) return { ok: false, error: `no connector for platform ${platform}` };
+
+    const now = Date.now();
+    const recent = (this.agentSends.get(threadKey) ?? []).filter((t) => now - t < 3600_000);
+    if (recent.length >= MAX_AGENT_SENDS_PER_HOUR) {
+      return { ok: false, error: 'agent send rate limit reached for this thread' };
+    }
+    recent.push(now);
+    this.agentSends.set(threadKey, recent);
+
+    try {
+      await connector.post(anchor.threadRef, connector.format(`**${from}:** ${text}`));
+    } catch (err) {
+      return { ok: false, error: `post failed: ${(err as Error).message}` };
+    }
+
+    const routed = routeAgent(text, this.agentNames);
+    const hadMention = routed.text !== text;
+    if (hadMention && routed.agent !== from) {
+      this.handle({
+        threadKey,
+        threadRef: anchor.threadRef,
+        platform,
+        userId: `agent:${from}`,
+        channelId: '',
+        text: routed.text,
+        kind: 'mention',
+        agent: routed.agent,
+      });
+    }
+    this.log.info({ threadKey, from, triggered: hadMention ? routed.agent : null }, 'agent send');
+    return { ok: true };
   }
 
   snapshot(): SessionSnapshot[] {

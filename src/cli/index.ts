@@ -2,6 +2,7 @@
 import { Command } from 'commander';
 import { cmdInit } from './cmd-init.js';
 import { cmdRun } from './cmd-run.js';
+import { cmdSend } from './cmd-send.js';
 import { cmdStart } from './cmd-start.js';
 import { cmdStatus } from './cmd-status.js';
 
@@ -30,6 +31,12 @@ program
   .command('status')
   .description('show daemon status and active sessions')
   .action(cmdStatus);
+
+program
+  .command('send')
+  .description('from inside an agent session: post a note or hand work to another agent')
+  .argument('<text>', 'message; start with "@<agent> " to trigger that agent')
+  .action(cmdSend);
 
 program
   .command('run', { hidden: true })

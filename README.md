@@ -113,6 +113,16 @@ codemux can host several named agents that behave like separate teammates in one
 
 If you omit the `agents` section entirely you get a single agent named `claude` and no name labels — the simple single-bot experience.
 
+### Agents hand work to each other
+
+Like teammates, agents can pass work along themselves — you don't have to relay. Every session knows how to run
+
+```sh
+node "$CODEMUX_CLI" send "@reviewer please review the uncommitted diff"
+```
+
+which posts the note into the thread (attributed to the sending agent) and, when it starts with `@<agent-name>`, triggers that agent's own session there. So a single message like "add the feature, run the tests, then hand the diff to @reviewer" runs the whole build-then-review chain: the builder finishes, hands off in-thread, and the reviewer's independent session picks it up — all visible in the conversation. Without a mention, `send` is just a progress note. Handoffs are rate-limited per thread as a loop backstop, self-mentions don't re-trigger, and `stop` still halts everything. (Requires Bash in `agent.allowedTools`, since the agent invokes the CLI.)
+
 Note: agents share the thread's working directory. Two agents editing the same files simultaneously can collide; give them distinct roles (one writes, one reads/reviews) or separate threads for now.
 
 ## In-thread commands

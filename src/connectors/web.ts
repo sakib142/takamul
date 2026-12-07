@@ -92,13 +92,13 @@ export class WebConnector implements PlatformConnector {
       }
 
       if (req.method === 'GET' && url.pathname === '/api/agents') {
-        res.writeHead(200, { 'content-type': 'application/json' });
+        res.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-store' });
         res.end(JSON.stringify(this.agents.map((a) => a.name)));
         return;
       }
 
       if (req.method === 'GET' && url.pathname === '/api/projects') {
-        res.writeHead(200, { 'content-type': 'application/json' });
+        res.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-store' });
         res.end(
           JSON.stringify({
             projects: this.projects?.list() ?? [],
@@ -138,7 +138,7 @@ export class WebConnector implements PlatformConnector {
             state: running ? 'running' : waiting ? 'waiting' : hold ? 'hold' : 'done',
           };
         });
-        res.writeHead(200, { 'content-type': 'application/json' });
+        res.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-store' });
         res.end(
           JSON.stringify({
             uptimeMs: this.overview?.uptimeMs() ?? 0,
@@ -156,7 +156,7 @@ export class WebConnector implements PlatformConnector {
       if (req.method === 'GET' && url.pathname === '/api/history') {
         const thread = url.searchParams.get('thread') ?? 'default';
         this.acked.set(thread, Date.now()); // opening a thread acknowledges it
-        res.writeHead(200, { 'content-type': 'application/json' });
+        res.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-store' });
         res.end(JSON.stringify(this.store.get(thread)?.entries ?? []));
         return;
       }
@@ -210,7 +210,7 @@ export class WebConnector implements PlatformConnector {
             ...(parsed.agent ? { agent: parsed.agent } : {}),
             ...(cwd ? { cwd } : {}),
           });
-          res.writeHead(200, { 'content-type': 'application/json' });
+          res.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-store' });
           res.end('{"ok":true}');
         });
         return;

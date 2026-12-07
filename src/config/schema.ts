@@ -45,6 +45,13 @@ export const agentConfigSchema = z
       .default('acceptEdits'),
     /** Required opt-in for bypassPermissions. */
     dangerouslyAllowAll: z.boolean().default(false),
+    /**
+     * Claude Code permission rules granted without prompting, e.g. ["Bash"]
+     * or granular forms like ["Bash(npm test:*)"]. Headless sessions cannot
+     * answer permission prompts, so anything not allowed here (or covered by
+     * permissionMode) is denied.
+     */
+    allowedTools: z.array(z.string()).default([]),
     maxConcurrentSessions: z.number().int().min(1).max(20).default(3),
     idleTimeoutMinutes: z.number().int().min(1).default(60),
     /** Every mapped cwd must resolve inside one of these roots. */

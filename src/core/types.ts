@@ -88,6 +88,8 @@ export interface AgentRunOptions {
   allowDangerous: boolean;
   /** Model override for this agent (runner-specific id). */
   model?: string;
+  /** Permission rules granted without prompting (e.g. ["Bash(npm test:*)"]). */
+  allowedTools?: string[];
   abort: AbortSignal;
 }
 

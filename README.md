@@ -89,6 +89,7 @@ Run `codemux start` and open http://127.0.0.1:8787. Each browser session is its 
 - `allowedUserIds` is fail-closed: an empty list means the bot answers no one, and messages from anyone not on the list are silently ignored.
 - Every mapped directory must live inside `allowedWorkdirs`.
 - `permissionMode` follows Claude Code's modes. The default `acceptEdits` auto-approves file edits in the mapped directory; `bypassPermissions` additionally requires `"dangerouslyAllowAll": true` and is logged loudly.
+- `agent.allowedTools` grants Claude Code permission rules without prompting — headless sessions cannot answer permission prompts, so shell access needs this. `["Bash"]` allows all commands; granular rules like `["Bash(npm test:*)", "Bash(npx vitest:*)"]` are safer. Without it, agents can read and edit files but cannot run your tests or build.
 
 ## Agents (teammates)
 

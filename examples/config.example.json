@@ -5,6 +5,7 @@
   },
   "agent": {
     "permissionMode": "acceptEdits",
+    "allowedTools": ["Bash(npm test:*)", "Bash(npx vitest:*)"],
     "maxConcurrentSessions": 3,
     "idleTimeoutMinutes": 60,
     "allowedWorkdirs": ["~/projects"]

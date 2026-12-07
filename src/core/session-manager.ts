@@ -252,6 +252,7 @@ export class SessionManager {
         permissionMode: this.agentConfig.permissionMode,
         allowDangerous: this.agentConfig.dangerouslyAllowAll,
         model: def.model,
+        allowedTools: this.agentConfig.allowedTools,
         abort: abort.signal,
       });
       for await (const ev of events) {

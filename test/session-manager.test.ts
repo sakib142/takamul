@@ -36,6 +36,7 @@ function setup(opts: {
     {
       permissionMode: 'acceptEdits',
       dangerouslyAllowAll: false,
+      allowedTools: [],
       maxConcurrentSessions: opts.maxConcurrent ?? 3,
       idleTimeoutMinutes: 60,
       allowedWorkdirs: ['/tmp'],

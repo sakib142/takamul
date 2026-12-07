@@ -33,8 +33,16 @@ describe('routeAgent', () => {
     expect(r.text).toBe('note: remember this');
   });
 
-  it('prefers an explicit choice over the text prefix', () => {
-    expect(routeAgent('reviewer: hi', NAMES, 'claude').agent).toBe('claude');
+  it('lets a typed prefix override the explicit picker choice', () => {
+    // The web picker is always set to something; a typed prefix is newer intent.
+    expect(routeAgent('reviewer: hi', NAMES, 'claude')).toEqual({
+      agent: 'reviewer',
+      text: 'hi',
+    });
+  });
+
+  it('uses the explicit choice for unprefixed messages', () => {
+    expect(routeAgent('hi there', NAMES, 'reviewer').agent).toBe('reviewer');
   });
 
   it('ignores an explicit choice that is not configured', () => {

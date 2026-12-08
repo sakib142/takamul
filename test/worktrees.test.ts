@@ -1,5 +1,6 @@
 import { execFileSync } from 'node:child_process';
 import { existsSync, mkdtempSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { ensureWorktree } from '../src/core/worktrees.js';
@@ -19,7 +20,7 @@ function gitAvailable(): boolean {
 }
 
 function makeRepo(): string {
-  const dir = mkdtempSync('/tmp/cmx-wtrepo-');
+  const dir = mkdtempSync(join(tmpdir(), 'cmx-wtrepo-'));
   execFileSync('git', ['init', '-q'], { cwd: dir });
   writeFileSync(join(dir, 'a.txt'), 'hello');
   execFileSync('git', ['add', '-A'], { cwd: dir });
@@ -34,7 +35,7 @@ function makeRepo(): string {
 describe.skipIf(!gitAvailable())('ensureWorktree', () => {
   it('creates a worktree on its own branch and reuses it on resume', async () => {
     const repo = makeRepo();
-    const root = mkdtempSync('/tmp/cmx-wtroot-');
+    const root = mkdtempSync(join(tmpdir(), 'cmx-wtroot-'));
     const first = await ensureWorktree(repo, root, 'web-t1-claude');
     expect(first).toMatchObject({ ok: true, branch: 'codemux/web-t1-claude' });
     if (!first.ok) return;
@@ -45,15 +46,15 @@ describe.skipIf(!gitAvailable())('ensureWorktree', () => {
 
   it('gives each agent in a thread its own worktree', async () => {
     const repo = makeRepo();
-    const root = mkdtempSync('/tmp/cmx-wtroot-');
+    const root = mkdtempSync(join(tmpdir(), 'cmx-wtroot-'));
     const a = await ensureWorktree(repo, root, 'web-t1-claude');
     const b = await ensureWorktree(repo, root, 'web-t1-reviewer');
     expect(a.ok && b.ok && a.path !== b.path).toBe(true);
   });
 
   it('fails cleanly outside a git repository', async () => {
-    const plain = mkdtempSync('/tmp/cmx-plain-');
-    const root = mkdtempSync('/tmp/cmx-wtroot-');
+    const plain = mkdtempSync(join(tmpdir(), 'cmx-plain-'));
+    const root = mkdtempSync(join(tmpdir(), 'cmx-wtroot-'));
     const r = await ensureWorktree(plain, root, 'x');
     expect(r.ok).toBe(false);
   });

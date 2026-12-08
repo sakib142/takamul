@@ -128,6 +128,18 @@ export function loadConfig(path?: string): LoadedConfig {
     if (!r.ok) throw new ConfigError(`${label}: ${r.reason}`);
   }
 
+  const LOOPBACK = new Set(['127.0.0.1', 'localhost', '::1']);
+  if (config.web && !LOOPBACK.has(config.web.host) && !config.web.token) {
+    throw new ConfigError(
+      `web.host "${config.web.host}" exposes the console beyond this machine — set web.token (min 8 chars) to protect it.`,
+    );
+  }
+  if (config.web && !LOOPBACK.has(config.web.host)) {
+    warnings.push(
+      `web console is reachable on the network (host ${config.web.host}) — token auth is on; anyone with the token can run agents on this machine`,
+    );
+  }
+
   if ((config.slack?.allowedUserIds ?? []).length === 0 && config.slack) {
     warnings.push(
       'slack.allowedUserIds is empty — the bot will ignore every Slack message (fail closed)',

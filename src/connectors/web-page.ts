@@ -356,6 +356,19 @@ export const PAGE_HTML = `<!doctype html>
   'use strict';
   var $ = function (id) { return document.getElementById(id); };
 
+  // LAN access token: arrives once as #t=<token> (printed by the daemon),
+  // then lives in localStorage; appended to every API call and the SSE URL.
+  var tm = /^#t=([^&]+)/.exec(location.hash || '');
+  if (tm) {
+    localStorage.setItem('codemux-token', decodeURIComponent(tm[1]));
+    location.hash = '#/work';
+  }
+  var TOKEN = localStorage.getItem('codemux-token') || '';
+  function api(p) {
+    if (!TOKEN) return p;
+    return p + (p.indexOf('?') >= 0 ? '&' : '?') + 'token=' + encodeURIComponent(TOKEN);
+  }
+
   // ---------- skins ----------
   var SKINS = ['amber', 'aurora', 'daybreak'];
   var skinBtn = $('skin');
@@ -420,7 +433,7 @@ export const PAGE_HTML = `<!doctype html>
 
   // ---------- data ----------
   function refreshOverview() {
-    return fetch('/api/overview').then(function (r) { return r.json(); }).then(function (o) {
+    return fetch(api('/api/overview')).then(function (r) { return r.json(); }).then(function (o) {
       ov = o;
       paintStrip();
       // Re-render only when the data actually changed, and never out from
@@ -443,10 +456,10 @@ export const PAGE_HTML = `<!doctype html>
   }
   setInterval(refreshOverview, 7000);
 
-  fetch('/api/agents').then(function (r) { return r.json(); }).then(function (n) {
+  fetch(api('/api/agents')).then(function (r) { return r.json(); }).then(function (n) {
     if (Array.isArray(n)) agentNames = n;
   });
-  fetch('/api/projects').then(function (r) { return r.json(); }).then(function (p) { projects = p; });
+  fetch(api('/api/projects')).then(function (r) { return r.json(); }).then(function (p) { projects = p; });
 
   // ---------- SSE ----------
   var lastSig = '';
@@ -456,7 +469,7 @@ export const PAGE_HTML = `<!doctype html>
     refreshQueued = true;
     setTimeout(function () { refreshQueued = false; refreshOverview(); }, 600);
   }
-  var es = new EventSource('/api/events');
+  var es = new EventSource(api('/api/events'));
   es.onopen = function () {
     $('sysTxt').textContent = 'SYS NOMINAL';
     $('sysLamp').className = 'lamp ok';
@@ -714,7 +727,7 @@ export const PAGE_HTML = `<!doctype html>
   }
 
   function loadHistory(thread) {
-    fetch('/api/history?thread=' + encodeURIComponent(thread))
+    fetch(api('/api/history?thread=' + encodeURIComponent(thread)))
       .then(function (r) { return r.json(); })
       .then(function (entries) {
         var log = $('log');
@@ -847,7 +860,7 @@ export const PAGE_HTML = `<!doctype html>
       agent: agent !== undefined ? agent : (sel && sel.style.display !== 'none' ? sel.value : undefined),
     };
     Object.assign(body, projPayload(pv));
-    return fetch('/api/message', {
+    return fetch(api('/api/message'), {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify(body),
@@ -864,7 +877,7 @@ export const PAGE_HTML = `<!doctype html>
   }
   function closePicker() { $('fsOverlay').classList.remove('on'); fsTarget = null; }
   function fsLoad(path) {
-    fetch('/api/fs' + (path ? '?path=' + encodeURIComponent(path) : ''))
+    fetch(api('/api/fs' + (path ? '?path=' + encodeURIComponent(path) : '')))
       .then(function (r) { return r.json(); })
       .then(function (d) {
         fsCwd = d.path;
@@ -885,7 +898,7 @@ export const PAGE_HTML = `<!doctype html>
       });
   }
   function grantFolder(path) {
-    return fetch('/api/workdir', {
+    return fetch(api('/api/workdir'), {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({ path: path }),
@@ -912,7 +925,7 @@ export const PAGE_HTML = `<!doctype html>
   $('fsUse').addEventListener('click', function () { if (fsCwd) grantFolder(fsCwd); });
   $('fsNative').addEventListener('click', function () {
     $('fsPath').textContent = 'Finder dialog open — choose a folder there…';
-    fetch('/api/pick-native', { method: 'POST' })
+    fetch(api('/api/pick-native'), { method: 'POST' })
       .then(function (r) { return r.json(); })
       .then(function (d) {
         if (d.path) grantFolder(d.path);

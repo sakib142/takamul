@@ -1,4 +1,5 @@
 import type { Server } from 'node:net';
+import { networkInterfaces } from 'node:os';
 import type { Config } from './config/schema.js';
 import { ClaudeCodeRunner } from './agent/claude-code-runner.js';
 import { SlackConnector } from './connectors/slack.js';
@@ -151,6 +152,19 @@ export class Daemon {
         log.warn('schedules are configured but the web connector is not — skipping them');
       } else {
         this.scheduler.start();
+      }
+    }
+
+    const webCfg = this.config.web;
+    if (webCfg && !['127.0.0.1', 'localhost', '::1'].includes(webCfg.host)) {
+      const ip = Object.values(networkInterfaces())
+        .flat()
+        .find((i) => i && i.family === 'IPv4' && !i.internal)?.address;
+      if (ip) {
+        log.warn(
+          { url: `http://${ip}:${webCfg.port}/#t=${webCfg.token ?? ''}` },
+          'console is reachable on your network — open this URL on your phone (keep the token private)',
+        );
       }
     }
 

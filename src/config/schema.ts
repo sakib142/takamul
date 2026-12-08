@@ -53,7 +53,10 @@ export const scheduleSchema = z.object({
 });
 
 export const webConfigSchema = z.object({
-  /** Local-only chat UI; the server binds to 127.0.0.1. */
+  /** Chat UI bind address. Default loopback; set "0.0.0.0" for phone/LAN access (token required). */
+  host: z.string().min(1).default('127.0.0.1'),
+  /** Access token; mandatory when host is not loopback. Sent as ?token= or a Bearer header. */
+  token: z.string().min(8).optional(),
   port: z.number().int().min(1).max(65535).default(8787),
   /**
    * Default project directory. Optional: when absent, the UI's project

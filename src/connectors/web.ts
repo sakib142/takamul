@@ -10,6 +10,7 @@ import type {
   ThreadRef,
 } from '../core/types.js';
 import { execFile } from 'node:child_process';
+import { timingSafeEqual } from 'node:crypto';
 import { existsSync, readdirSync, statSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { basename, join, resolve } from 'node:path';
@@ -21,6 +22,20 @@ import { stripHtml, WebThreadStore } from './web-threads.js';
 import { PAGE_HTML } from './web-page.js';
 
 const SKIP_BROWSE = new Set(['node_modules', 'Library', 'Applications']);
+
+/** Token check for LAN-exposed consoles: Bearer header or ?token= (for SSE). */
+export function isAuthorized(
+  authHeader: string | undefined,
+  urlToken: string | null,
+  token: string | undefined,
+): boolean {
+  if (!token) return true; // loopback-only setups need no token
+  const presented =
+    (authHeader?.startsWith('Bearer ') ? authHeader.slice(7) : undefined) ?? urlToken ?? '';
+  const a = Buffer.from(presented);
+  const b = Buffer.from(token);
+  return a.length === b.length && timingSafeEqual(a, b);
+}
 
 /** List browsable subfolders of a directory (used by the picker modal). */
 export function listFolders(dir: string): Array<{ name: string; path: string; isRepo: boolean }> {
@@ -141,8 +156,14 @@ export class WebConnector implements PlatformConnector {
       const url = new URL(req.url ?? '/', 'http://localhost');
 
       if (req.method === 'GET' && url.pathname === '/') {
+        // The shell is public; every data endpoint below is token-gated.
         res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' });
         res.end(PAGE_HTML);
+        return;
+      }
+
+      if (!isAuthorized(req.headers.authorization, url.searchParams.get('token'), this.config.token)) {
+        res.writeHead(401).end('missing or invalid token');
         return;
       }
 
@@ -387,7 +408,7 @@ export class WebConnector implements PlatformConnector {
 
     await new Promise<void>((resolve, reject) => {
       this.server!.once('error', reject);
-      this.server!.listen(this.config.port, '127.0.0.1', resolve);
+      this.server!.listen(this.config.port, this.config.host, resolve);
     });
   }
 

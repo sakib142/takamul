@@ -1,0 +1,71 @@
+import { mkdtempSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { describe, expect, it } from 'vitest';
+import { ConfigError, loadConfig } from '../src/config/loader.js';
+import { isAuthorized } from '../src/connectors/web.js';
+import { entryToText, isFinal } from '../src/cli/cmd-chat.js';
+
+function writeConfig(obj: unknown): string {
+  const dir = mkdtempSync(join(tmpdir(), 'cmx-cfg-'));
+  const path = join(dir, 'config.json');
+  writeFileSync(path, JSON.stringify(obj), { mode: 0o600 });
+  return path;
+}
+
+describe('LAN exposure rules', () => {
+  const base = (web: Record<string, unknown>) => ({
+    agent: { allowedWorkdirs: ['/tmp'] },
+    web,
+  });
+
+  it('requires a token for non-loopback hosts', () => {
+    expect(() => loadConfig(writeConfig(base({ host: '0.0.0.0' })))).toThrow(ConfigError);
+  });
+
+  it('accepts non-loopback hosts with a token, warning loudly', () => {
+    const { config, warnings } = loadConfig(
+      writeConfig(base({ host: '0.0.0.0', token: 'supersecret' })),
+    );
+    expect(config.web?.host).toBe('0.0.0.0');
+    expect(warnings.some((w) => w.includes('reachable on the network'))).toBe(true);
+  });
+
+  it('needs no token on loopback (back-compat)', () => {
+    const { config } = loadConfig(writeConfig(base({})));
+    expect(config.web?.host).toBe('127.0.0.1');
+    expect(config.web?.token).toBeUndefined();
+  });
+});
+
+describe('isAuthorized', () => {
+  it('passes everything when no token is configured', () => {
+    expect(isAuthorized(undefined, null, undefined)).toBe(true);
+  });
+  it('accepts a matching bearer header or query token', () => {
+    expect(isAuthorized('Bearer sekret-token', null, 'sekret-token')).toBe(true);
+    expect(isAuthorized(undefined, 'sekret-token', 'sekret-token')).toBe(true);
+  });
+  it('rejects missing or wrong tokens', () => {
+    expect(isAuthorized(undefined, null, 'sekret-token')).toBe(false);
+    expect(isAuthorized('Bearer nope', null, 'sekret-token')).toBe(false);
+    expect(isAuthorized(undefined, 'wrong', 'sekret-token')).toBe(false);
+    expect(isAuthorized(undefined, 'sekret-toke', 'sekret-token')).toBe(false); // length mismatch
+  });
+});
+
+describe('terminal rendering', () => {
+  it('renders user and labeled bot entries', () => {
+    expect(entryToText({ role: 'user', html: 'hello <b>there</b>' })).toBe('you> hello there');
+    expect(
+      entryToText({ role: 'bot', html: '<b>claude</b>\n\nAll done\n\n✓ 5s · $0.10' }),
+    ).toBe('claude> claude\nclaude> All done\nclaude> ✓ 5s · $0.10');
+  });
+
+  it('detects final bot entries by their footers', () => {
+    expect(isFinal({ role: 'bot', html: '<b>claude</b>\n\nworking…' })).toBe(false);
+    expect(isFinal({ role: 'bot', html: '<b>claude</b>\n\ndone\n\n✓ 5s' })).toBe(true);
+    expect(isFinal({ role: 'bot', html: '<b>claude</b>\n\nfailed\n\n✗ interrupted' })).toBe(true);
+    expect(isFinal({ role: 'user', html: 'anything' })).toBe(true);
+  });
+});

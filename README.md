@@ -69,6 +69,14 @@ The project dropdown's **"⋯ Browse folder…"** entry opens a folder browser s
 
 A manually chosen folder is an explicit **grant**: it's added to the working-directory allowlist, appears in the dropdown as a `▸` entry, and persists in `~/.local/state/codemux/extra-workdirs.json` (logged at startup). Revoke a grant by deleting its line from that file. Raw paths from the browser are never trusted directly — a path is only accepted for a session if it was granted through the picker or lies inside `allowedWorkdirs`.
 
+### One session, every screen
+
+A thread is one living session however you look at it — phone browser, desktop browser, and terminal all attach to the same transcript and update live (server-sent events fan out every message to every surface).
+
+- **Terminal**: `codemux chat` lists sessions and attaches (`codemux chat <thread-id>` goes straight in). Everything you type posts to the thread — `@agent` routing, `stop`, `/cd` all work; `/quit` detaches. Messages sent from any other surface, and the agents' replies, print as they land.
+- **Phone**: set `"host": "0.0.0.0"` and a `"token"` (8+ chars) in the `web` config. Startup logs a ready-to-open URL like `http://192.168.x.x:8787/#t=<token>` — open it on a phone on the same Wi-Fi; the token sticks in the browser after the first visit. A non-loopback host without a token refuses to start, and every API request is token-checked. macOS note: the first time, approve the OS prompts (allow incoming connections for node, and Local Network permission) or the phone can't connect — this applies to any local server.
+- Pick up anywhere: reply from the phone, watch it stream in the terminal, finish at the desk — same session, same worktree, same agent memory.
+
 ### Slack
 
 1. Create the app at https://api.slack.com/apps with **Create New App → From a manifest**, pasting `examples/slack-app-manifest.json` (Socket Mode enabled, mention + message events, minimal scopes).

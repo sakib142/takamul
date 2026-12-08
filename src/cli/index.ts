@@ -3,6 +3,7 @@ import { Command } from 'commander';
 import { cmdInit } from './cmd-init.js';
 import { cmdRun } from './cmd-run.js';
 import { cmdSend } from './cmd-send.js';
+import { cmdChat } from './cmd-chat.js';
 import { cmdStart } from './cmd-start.js';
 import { cmdStatus } from './cmd-status.js';
 
@@ -37,6 +38,15 @@ program
   .description('from inside an agent session: post a note or hand work to another agent')
   .argument('<text>', 'message; start with "@<agent> " to trigger that agent')
   .action(cmdSend);
+
+program
+  .command('chat')
+  .description('follow and drive a session from the terminal (same session as the web console)')
+  .argument('[thread]', 'thread id to attach to (otherwise pick from a list)')
+  .option('-c, --config <path>', 'config file path')
+  .option('-u, --url <base>', 'daemon base URL (default http://127.0.0.1:<port>)')
+  .option('-t, --token <token>', 'access token for LAN-exposed daemons')
+  .action(cmdChat);
 
 program
   .command('trigger')

@@ -116,8 +116,12 @@ export async function cmdChat(
     }
   }
 
-  const history = await getJson<Entry[]>(`/api/history?thread=${encodeURIComponent(thread)}`);
-  console.log(`— attached to #${thread} (${history.length} messages) — /quit to leave —`);
+  const hist = await getJson<Entry[] | { entries: Entry[]; name?: string | null }>(
+    `/api/history?thread=${encodeURIComponent(thread)}`,
+  );
+  const history = Array.isArray(hist) ? hist : hist.entries;
+  const label = !Array.isArray(hist) && hist.name ? hist.name : thread;
+  console.log(`— attached to #${label} (${history.length} messages) — /quit to leave —`);
   for (const e of history) console.log(entryToText(e));
 
   const rl = createInterface({ input: process.stdin, output: process.stdout, prompt: '> ' });

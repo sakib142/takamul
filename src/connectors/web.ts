@@ -288,7 +288,7 @@ export class WebConnector implements PlatformConnector {
           list.push(s);
           byThread.set(s.threadKey, list);
         }
-        const threads = this.store.list().map((t) => {
+        const threads = this.store.listActive().map((t) => {
           const key = `web:${t.id}`;
           const live = byThread.get(key) ?? [];
           const last = t.entries[t.entries.length - 1];
@@ -328,8 +328,72 @@ export class WebConnector implements PlatformConnector {
       if (req.method === 'GET' && url.pathname === '/api/history') {
         const thread = url.searchParams.get('thread') ?? 'default';
         this.acked.set(thread, Date.now()); // opening a thread acknowledges it
+        const t = this.store.get(thread);
         res.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-store' });
-        res.end(JSON.stringify(this.store.get(thread)?.entries ?? []));
+        res.end(
+          JSON.stringify({
+            entries: t?.entries ?? [],
+            name: t?.name ?? null,
+            archived: t?.archived ?? false,
+          }),
+        );
+        return;
+      }
+
+      if (req.method === 'POST' && url.pathname === '/api/thread/rename') {
+        let body = '';
+        req.on('data', (c) => (body += c));
+        req.on('end', () => {
+          let parsed: { thread?: string; name?: string };
+          try {
+            parsed = JSON.parse(body);
+          } catch {
+            res.writeHead(400).end('bad json');
+            return;
+          }
+          if (!parsed.thread || !this.store.rename(parsed.thread, parsed.name ?? '')) {
+            res.writeHead(400).end('unknown thread or empty name');
+            return;
+          }
+          const name = this.store.get(parsed.thread)?.name ?? '';
+          this.broadcast({ op: 'meta', thread: parsed.thread, name });
+          res.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-store' });
+          res.end(JSON.stringify({ ok: true, name }));
+        });
+        return;
+      }
+
+      if (req.method === 'POST' && url.pathname === '/api/thread/close') {
+        let body = '';
+        req.on('data', (c) => (body += c));
+        req.on('end', () => {
+          let parsed: { thread?: string };
+          try {
+            parsed = JSON.parse(body);
+          } catch {
+            res.writeHead(400).end('bad json');
+            return;
+          }
+          if (!parsed.thread || !this.store.setArchived(parsed.thread, true)) {
+            res.writeHead(400).end('unknown thread');
+            return;
+          }
+          // Nothing keeps running in a closed thread: route a bare "stop"
+          // through the normal path (halts every agent in the thread).
+          const ref: WebThreadRef = { platform: 'web', thread: parsed.thread };
+          this.handler?.({
+            platform: 'web',
+            threadKey: `web:${parsed.thread}`,
+            threadRef: ref,
+            userId: 'local',
+            channelId: 'web',
+            text: 'stop',
+            kind: 'dm',
+          });
+          this.broadcast({ op: 'meta', thread: parsed.thread, archived: true });
+          res.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-store' });
+          res.end('{"ok":true}');
+        });
         return;
       }
 

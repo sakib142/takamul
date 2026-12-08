@@ -52,6 +52,8 @@ The fastest way to try codemux — or to test a change — is the built-in web c
 
 Run `codemux start` and open http://127.0.0.1:8787. Each browser session is its own thread with its own resumable agent session; the page streams tool activity and output live.
 
+The session screen works like a group chat with your agents: avatars and join events, `@agent` mentions highlighted, and the session name is editable in the header (click it to rename — "Dev Squad", say). Finished replies collapse their tool telemetry behind a **Show output** toggle; each reply also carries a **Terminal** button (copies the `codemux chat <thread>` attach command) and a **Stop** button while it is still streaming. **Close session** stops every agent in the thread and archives it out of the Flight Log — the transcript stays reachable by URL, and sending a new message reopens the thread with fresh sessions.
+
 ### Working on your own projects
 
 codemux discovers git repositories under `agent.allowedWorkdirs` (downward only, up to three levels — point it at a folder of repos, not at `~`). In the web UI a project picker in the header chooses which repo a new session works in; `web.cwd` is optional and, when set, acts as the default so the picker is skipped. In any thread, on any platform:

@@ -41,6 +41,17 @@ export const agentsSchema = z
     message: 'at most one agent can be the orchestrator',
   });
 
+/** A cron-driven task posting into its own stable web thread. */
+export const scheduleSchema = z.object({
+  name: z.string().regex(/^[a-z0-9_-]+$/i, 'schedule names: letters, digits, _ -'),
+  cron: z.string().min(1),
+  prompt: z.string().min(1),
+  /** Agent to address (default agent otherwise). */
+  agent: z.string().optional(),
+  /** Discovered project name or a path inside allowedWorkdirs. */
+  project: z.string().optional(),
+});
+
 export const webConfigSchema = z.object({
   /** Local-only chat UI; the server binds to 127.0.0.1. */
   port: z.number().int().min(1).max(65535).default(8787),
@@ -93,6 +104,7 @@ export const configSchema = z
     slack: slackConfigSchema.optional(),
     telegram: telegramConfigSchema.optional(),
     web: webConfigSchema.optional(),
+    schedules: z.array(scheduleSchema).default([]),
   })
   .refine((c) => c.slack || c.telegram || c.web, {
     message: 'configure at least one platform ("slack", "telegram", and/or "web")',
@@ -102,6 +114,7 @@ export type ChannelConfig = z.infer<typeof channelConfigSchema>;
 export type WebConfig = z.infer<typeof webConfigSchema>;
 export type AgentDef = z.infer<typeof agentDefSchema>;
 export type AgentsConfig = z.infer<typeof agentsSchema>;
+export type ScheduleConfig = z.infer<typeof scheduleSchema>;
 export type SlackConfig = z.infer<typeof slackConfigSchema>;
 export type TelegramConfig = z.infer<typeof telegramConfigSchema>;
 export type AgentConfig = z.infer<typeof agentConfigSchema>;

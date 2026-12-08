@@ -140,7 +140,31 @@ node "$CODEMUX_CLI" send "@reviewer please review the uncommitted diff"
 
 which posts the note into the thread (attributed to the sending agent) and, when it starts with `@<agent-name>`, triggers that agent's own session there. So a single message like "add the feature, run the tests, then hand the diff to @reviewer" runs the whole build-then-review chain: the builder finishes, hands off in-thread, and the reviewer's independent session picks it up — all visible in the conversation. Without a mention, `send` is just a progress note. Handoffs are rate-limited per thread as a loop backstop, self-mentions don't re-trigger, and `stop` still halts everything. (Requires Bash in `agent.allowedTools`, since the agent invokes the CLI.)
 
-Note: agents share the thread's working directory. Two agents editing the same files simultaneously can collide; give them distinct roles (one writes, one reads/reviews) or separate threads for now.
+Note: agents share the thread's working directory. Two agents editing the same files simultaneously can collide; give them distinct roles (one writes, one reads/reviews) — or enable worktrees (below) so at least different threads can never collide.
+
+### Orchestration at scale
+
+When the roster grows, three controls keep execution predictable:
+
+- **`description`** on an agent is its capability tag. Every agent sees a roster of its teammates (name, description, model) in its instructions, so delegation targets the right specialist.
+- **`maxConcurrent`** on an agent caps how many of its turns run at once across all threads (on top of the global `maxConcurrentSessions`); excess work queues FIFO with a notice.
+- **`"orchestrator": true`** on one agent makes it the coordinator: for multi-part tasks it decomposes the work, delegates each piece via mentions, instructs delegates to send results back (which re-triggers it), and posts the combined summary. One message in, a coordinated team run out.
+- `agent.maxHandoffsPerHour` (default 20) bounds agent-to-agent relays per thread as a loop backstop.
+
+### Worktrees: parallel work without collisions
+
+Set `"worktrees": true` under `agent` and every thread's work happens in its own git worktree on branch `codemux/<session>` under `agent.worktreeRoot` (default in the state dir). Agents within one thread share that thread's worktree — a reviewer must see the builder's uncommitted diff — while different threads can never trample each other. Review the branch and merge what you like; cleanup is manual for now (`git worktree remove`, `git branch -D`). Two things to know: worktrees check out **committed** state, so files never committed to the repo won't be there; and the daemon's spawned `git` must work in its environment (on a Mac with the Xcode-shim issue, start the daemon with `DEVELOPER_DIR` set).
+
+### Scheduled tasks
+
+```json
+"schedules": [
+  { "name": "standup", "cron": "0 9 * * 1-5", "agent": "claude",
+    "project": "my-app", "prompt": "Summarize yesterday's commits and open TODOs." }
+]
+```
+
+Each schedule posts its prompt into a stable thread (`sched-<name>`) on the web console, so runs share one resumable session and appear in the Flight Log. Cron strings are validated at startup; `codemux trigger <name>` fires one immediately. Schedules require the web connector.
 
 ## In-thread commands
 

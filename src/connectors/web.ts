@@ -86,6 +86,7 @@ export class WebConnector implements PlatformConnector {
   private server: Server | null = null;
   private clients = new Set<ServerResponse>();
   private overview: OverviewProvider | null = null;
+  private handler: ((msg: ChatMessage) => void) | null = null;
   /** Thread -> when the user last opened it; a finished turn only "holds" until seen. */
   private acked = new Map<string, number>();
 
@@ -105,7 +106,37 @@ export class WebConnector implements PlatformConnector {
     this.overview = p;
   }
 
+  /**
+   * Post a message into a thread as if the local user sent it — used by the
+   * scheduler. Records the transcript entry, broadcasts it, and routes it
+   * through the same message handler as /api/message.
+   */
+  injectUserMessage(thread: string, text: string, opts: { agent?: string; cwd?: string } = {}): void {
+    if (!this.handler) return;
+    const entry = {
+      id: this.store.allocateEntryId(),
+      role: 'user' as const,
+      html: toTelegramHtml(text),
+      ts: Date.now(),
+    };
+    this.store.append(thread, entry);
+    this.broadcast({ op: 'post', thread, ...entry });
+    const ref: WebThreadRef = { platform: 'web', thread };
+    this.handler({
+      platform: 'web',
+      threadKey: `web:${thread}`,
+      threadRef: ref,
+      userId: 'scheduler',
+      channelId: 'web',
+      text,
+      kind: 'dm',
+      ...(opts.agent ? { agent: opts.agent } : {}),
+      ...(opts.cwd ? { cwd: opts.cwd } : {}),
+    });
+  }
+
   async start(handler: (msg: ChatMessage) => void): Promise<void> {
+    this.handler = handler;
     this.server = createServer((req, res) => {
       const url = new URL(req.url ?? '/', 'http://localhost');
 

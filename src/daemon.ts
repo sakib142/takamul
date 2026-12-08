@@ -10,6 +10,8 @@ import { checkAccess } from './core/acl.js';
 import { ExtraWorkdirs } from './core/extra-workdirs.js';
 import { ProjectIndex } from './core/projects.js';
 import { defaultWorktreeRoot } from './core/worktrees.js';
+import { Scheduler } from './core/scheduler.js';
+import { resolveWorkdir } from './config/loader.js';
 import { SessionManager } from './core/session-manager.js';
 import { SessionStore } from './core/session-store.js';
 import type { DaemonStatus, IncomingMessage, PlatformConnector } from './core/types.js';
@@ -21,6 +23,7 @@ export class Daemon {
   private store: SessionStore;
   private statusServer: Server | null = null;
   private startedAt = Date.now();
+  private scheduler: Scheduler | null = null;
 
   constructor(private readonly config: Config) {
     this.store = new SessionStore();
@@ -47,6 +50,7 @@ export class Daemon {
       log.warn({ granted: extras.list() }, 'manually granted folders are in the allowlist');
     }
 
+    const projectIndex = new ProjectIndex(config.agent.allowedWorkdirs);
     if (config.web) {
       this.connectors.set(
         'web',
@@ -57,11 +61,31 @@ export class Daemon {
             runner: def.runner,
             model: def.model,
           })),
-          new ProjectIndex(config.agent.allowedWorkdirs),
+          projectIndex,
           undefined,
           config.agent.allowedWorkdirs,
           extras,
         ),
+      );
+    }
+
+    if (config.schedules.length > 0) {
+      const resolveScheduleCwd = (projectOrPath: string): string | undefined => {
+        const byName = projectIndex.resolveName(projectOrPath);
+        const r = resolveWorkdir(byName ?? projectOrPath, config.agent.allowedWorkdirs);
+        return r.ok ? r.path : undefined;
+      };
+      this.scheduler = new Scheduler(
+        config.schedules,
+        (d) => {
+          const web = this.connectors.get('web');
+          if (web instanceof WebConnector) {
+            log.info({ schedule: d.name, thread: d.thread }, 'schedule fired');
+            web.injectUserMessage(d.thread, d.prompt, { agent: d.agent, cwd: d.cwd });
+          }
+        },
+        log,
+        resolveScheduleCwd,
       );
     }
 
@@ -115,10 +139,28 @@ export class Daemon {
       log.info({ platform: name }, 'connector started');
     }
 
+    if (this.scheduler) {
+      const errors = this.scheduler.validate();
+      if (errors.length > 0) {
+        throw new Error('invalid schedules:\n' + errors.map((e) => `  - ${e}`).join('\n'));
+      }
+      if (!this.connectors.has('web')) {
+        log.warn('schedules are configured but the web connector is not — skipping them');
+      } else {
+        this.scheduler.start();
+      }
+    }
+
     this.manager.startIdleGc();
     this.statusServer = startIpcServer({
       status: () => this.status(),
       send: (req) => this.manager.agentSend(req.threadKey, req.from, req.text),
+      trigger: (name) => {
+        if (!this.scheduler) return { ok: false, error: 'no schedules configured' };
+        return this.scheduler.runNow(name)
+          ? { ok: true }
+          : { ok: false, error: `unknown schedule "${name}" (known: ${this.scheduler.names().join(', ')})` };
+      },
     });
     log.info({ platforms: [...this.connectors.keys()] }, 'codemux daemon ready');
   }
@@ -134,6 +176,7 @@ export class Daemon {
 
   async stop(): Promise<void> {
     log.info('shutting down…');
+    this.scheduler?.stop();
     await this.manager.shutdown();
     await Promise.allSettled([...this.connectors.values()].map((c) => c.stop()));
     this.statusServer?.close();

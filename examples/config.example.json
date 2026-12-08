@@ -1,8 +1,26 @@
 {
   "agents": {
-    "claude": { "runner": "claude-code" },
-    "reviewer": { "runner": "claude-code", "model": "claude-sonnet-5" }
+    "claude": {
+      "runner": "claude-code",
+      "description": "implements features and coordinates work",
+      "orchestrator": true
+    },
+    "reviewer": {
+      "runner": "claude-code",
+      "model": "claude-sonnet-5",
+      "description": "reviews diffs and verifies claims",
+      "maxConcurrent": 1
+    }
   },
+  "schedules": [
+    {
+      "name": "standup",
+      "cron": "0 9 * * 1-5",
+      "agent": "claude",
+      "project": "my-app",
+      "prompt": "Summarize yesterday's commits and open TODOs in this repo."
+    }
+  ],
   "agent": {
     "permissionMode": "acceptEdits",
     "allowedTools": ["Bash(npm test:*)", "Bash(npx vitest:*)"],

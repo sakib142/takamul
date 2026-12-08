@@ -22,7 +22,12 @@ export interface SendRequest {
   text: string;
 }
 
-export type IpcRequest = StatusRequest | SendRequest;
+export interface TriggerRequest {
+  op: 'trigger';
+  name: string;
+}
+
+export type IpcRequest = StatusRequest | SendRequest | TriggerRequest;
 
 export interface SendResult {
   ok: boolean;
@@ -32,6 +37,7 @@ export interface SendResult {
 export interface IpcHandlers {
   status: () => DaemonStatus;
   send: (req: SendRequest) => Promise<SendResult>;
+  trigger?: (name: string) => SendResult;
 }
 
 /**
@@ -57,6 +63,8 @@ export function startIpcServer(
           const req = JSON.parse(buf.slice(0, nl)) as IpcRequest;
           if (req.op === 'status') respond(handlers.status());
           else if (req.op === 'send') respond(await handlers.send(req));
+          else if (req.op === 'trigger')
+            respond(handlers.trigger?.(req.name) ?? { ok: false, error: 'not supported' });
           else respond({ ok: false, error: 'unknown op' });
         } catch (err) {
           respond({ ok: false, error: (err as Error).message });

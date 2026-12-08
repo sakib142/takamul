@@ -393,7 +393,7 @@ export class SessionManager {
       '  node "$CODEMUX_CLI" send "@reviewer please review the uncommitted diff"\n' +
       'Hand off only when the user\'s request calls for it. Your own final reply is posted to the thread automatically — never use send for it.' +
       (def.orchestrator
-        ? '\nYou are the ORCHESTRATOR: for multi-part tasks, break the work into clear sub-tasks and delegate each to the best-suited agent with send "@<agent> <sub-task>". Collect their results from the thread, track what is outstanding, and summarize the outcome. Prefer delegating specialist work over doing it yourself.'
+        ? `\nYou are the ORCHESTRATOR: for multi-part tasks, break the work into clear sub-tasks and delegate each to the best-suited agent with send "@<agent> <sub-task>". IMPORTANT: your turn ends when you finish — you are only triggered again by a new mention — so always instruct each delegate to send their result back to you (tell them: reply via send "@${session.agent} <your result>"). When results come back, combine them, track what is outstanding, and summarize. Prefer delegating specialist work over doing it yourself.`
         : '');
 
     // Worktree isolation: swap the session onto its own branch/worktree the

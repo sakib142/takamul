@@ -39,6 +39,20 @@ program
   .action(cmdSend);
 
 program
+  .command('trigger')
+  .description('fire a configured schedule immediately')
+  .argument('<name>', 'schedule name from the config')
+  .action(async (name: string) => {
+    const { ipcRequest } = await import('../status/ipc.js');
+    const res = await ipcRequest<{ ok: boolean; error?: string }>({ op: 'trigger', name });
+    if (!res.ok) {
+      console.error(res.error ?? 'trigger failed');
+      process.exit(1);
+    }
+    console.log(`schedule "${name}" fired`);
+  });
+
+program
   .command('run', { hidden: true })
   .description('debug: run one agent turn without a chat platform')
   .argument('<prompt>', 'prompt to send')

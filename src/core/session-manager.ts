@@ -109,7 +109,11 @@ export class SessionManager {
   ) {
     this.semaphore = new Semaphore(agentConfig.maxConcurrentSessions);
     this.agentNames = Object.keys(agents);
-    this.projects = new ProjectIndex(agentConfig.allowedWorkdirs);
+    this.projects = new ProjectIndex(
+      agentConfig.allowedWorkdirs,
+      30_000,
+      agentConfig.worktrees ? [agentConfig.worktreeRoot ?? defaultWorktreeRoot()] : [],
+    );
   }
 
   startIdleGc(): void {

@@ -12,7 +12,8 @@ export interface Project {
 const MAX_DEPTH = 3;
 const SKIP_DIRS = new Set(['node_modules', '.git', 'dist', 'build', '.cache', 'vendor']);
 
-function walk(dir: string, depth: number, found: string[]): void {
+function walk(dir: string, depth: number, found: string[], exclude: string[]): void {
+  if (exclude.some((e) => dir === e || dir.startsWith(e + '/'))) return;
   if (existsSync(join(dir, '.git'))) {
     found.push(dir);
     return; // a repo's nested repos (worktrees, vendored) are not listed separately
@@ -33,7 +34,7 @@ function walk(dir: string, depth: number, found: string[]): void {
     } catch {
       continue;
     }
-    walk(child, depth + 1, found);
+    walk(child, depth + 1, found, exclude);
   }
 }
 
@@ -42,12 +43,14 @@ function walk(dir: string, depth: number, found: string[]): void {
  * downward only, at most MAX_DEPTH levels, never upward. A directory
  * containing `.git` is a project.
  */
-export function discoverProjects(allowedWorkdirs: string[]): Project[] {
+export function discoverProjects(allowedWorkdirs: string[], exclude: string[] = []): Project[] {
+  const excludeAbs = exclude.map((e) => resolve(expandHome(e)));
   const paths: string[] = [];
   for (const root of allowedWorkdirs) {
     const abs = resolve(expandHome(root));
     if (!existsSync(abs)) continue;
-    walk(abs, 0, paths);
+    // Session worktrees are workspaces, not projects — keep them out of the picker.
+    walk(abs, 0, paths, excludeAbs);
   }
 
   const unique = [...new Set(paths)].sort();
@@ -71,12 +74,13 @@ export class ProjectIndex {
   constructor(
     private readonly allowedWorkdirs: string[],
     private readonly ttlMs = 30_000,
+    private readonly exclude: string[] = [],
   ) {}
 
   list(): Project[] {
     const now = Date.now();
     if (!this.cache || now - this.cachedAt > this.ttlMs) {
-      this.cache = discoverProjects(this.allowedWorkdirs);
+      this.cache = discoverProjects(this.allowedWorkdirs, this.exclude);
       this.cachedAt = now;
     }
     return this.cache;

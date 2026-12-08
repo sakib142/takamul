@@ -50,7 +50,10 @@ export class Daemon {
       log.warn({ granted: extras.list() }, 'manually granted folders are in the allowlist');
     }
 
-    const projectIndex = new ProjectIndex(config.agent.allowedWorkdirs);
+    const worktreeExclude = config.agent.worktrees
+      ? [config.agent.worktreeRoot ?? defaultWorktreeRoot()]
+      : [];
+    const projectIndex = new ProjectIndex(config.agent.allowedWorkdirs, 30_000, worktreeExclude);
     if (config.web) {
       this.connectors.set(
         'web',

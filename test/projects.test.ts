@@ -39,6 +39,16 @@ describe('discoverProjects', () => {
     expect(names).toEqual(['team-a/api', 'team-b/api']);
   });
 
+  it('excludes worktree roots from discovery', () => {
+    const root = mkdtempSync(join(tmpdir(), 'cmx-proj-'));
+    makeRepo(root, 'real-project');
+    const wtRoot = join(root, 'worktrees');
+    makeRepo(wtRoot, 'web-t1-claude');
+    const names = discoverProjects([root, wtRoot], [wtRoot]).map((p) => p.name);
+    expect(names).toContain('real-project');
+    expect(names).not.toContain('web-t1-claude');
+  });
+
   it('ignores missing roots and resolves names case-insensitively', () => {
     const root = mkdtempSync(join(tmpdir(), 'cmx-proj-'));
     makeRepo(root, 'MyApp');

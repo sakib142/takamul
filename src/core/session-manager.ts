@@ -40,9 +40,6 @@ interface Logger {
 
 const STOP_COMMANDS = new Set(['stop', '/stop']);
 
-/** Backstop against agents ping-ponging handoffs in one thread. */
-const MAX_AGENT_SENDS_PER_HOUR = 20;
-
 export interface SessionManagerExtras {
   /** Unix socket path exposed to sessions for `codemux send`. */
   socketPath?: string;
@@ -91,6 +88,8 @@ export class SessionManager {
   private readonly projects: ProjectIndex;
   private totalSpend = 0;
   private totalTurns = 0;
+  private agentRunning = new Map<string, number>();
+  private agentWaiters = new Map<string, Array<() => void>>();
 
   constructor(
     private readonly agentConfig: AgentConfig,
@@ -327,6 +326,14 @@ export class SessionManager {
     }
 
     session.status = 'waiting';
+    await this.acquireAgentSlot(session.agent, def.maxConcurrent, () =>
+      void connector
+        .post(
+          msg.threadRef,
+          `⏳ ${session.agent} is at its concurrency limit (${def.maxConcurrent}) — queued…`,
+        )
+        .catch((err: Error) => this.log.warn({ err: err.message }, 'cap notice failed')),
+    );
     if (!this.semaphore.hasFreeSlot) {
       void connector
         .post(msg.threadRef, `⏳ ${session.agent} is waiting for a free session slot…`)
@@ -335,6 +342,7 @@ export class SessionManager {
     await this.semaphore.acquire();
     if (this.stopping) {
       this.semaphore.release();
+      this.releaseAgentSlot(session.agent);
       session.status = 'idle';
       return;
     }
@@ -363,14 +371,24 @@ export class SessionManager {
     );
 
     const others = this.agentNames.filter((n) => n !== session.agent);
+    const roster = others
+      .map((n) => {
+        const d = this.agents[n];
+        const parts = [d?.description, d?.model ?? d?.runner].filter(Boolean);
+        return `  - ${n}${parts.length ? ` (${parts.join(' · ')})` : ''}`;
+      })
+      .join('\n');
     const sendHint =
       `You are "${session.agent}", a codemux chat agent` +
-      (others.length ? ` working alongside other agents: ${others.join(', ')}.` : '.') +
-      ' To post a short note into the chat thread, or to hand work to another agent, run:\n' +
+      (others.length ? ` working alongside other agents:\n${roster}\n` : '. ') +
+      'To post a short note into the chat thread, or to hand work to another agent, run:\n' +
       '  node "$CODEMUX_CLI" send "<message>"\n' +
       'A message starting with "@<agent-name> " triggers that agent in this thread, e.g.\n' +
       '  node "$CODEMUX_CLI" send "@reviewer please review the uncommitted diff"\n' +
-      'Hand off only when the user\'s request calls for it. Your own final reply is posted to the thread automatically — never use send for it.';
+      'Hand off only when the user\'s request calls for it. Your own final reply is posted to the thread automatically — never use send for it.' +
+      (def.orchestrator
+        ? '\nYou are the ORCHESTRATOR: for multi-part tasks, break the work into clear sub-tasks and delegate each to the best-suited agent with send "@<agent> <sub-task>". Collect their results from the thread, track what is outstanding, and summarize the outcome. Prefer delegating specialist work over doing it yourself.'
+        : '');
 
     try {
       await renderer.start();
@@ -415,6 +433,7 @@ export class SessionManager {
         .catch(() => undefined);
     } finally {
       this.semaphore.release();
+      this.releaseAgentSlot(session.agent);
       session.status = 'idle';
       session.abort = undefined;
       session.renderer = undefined;
@@ -450,7 +469,7 @@ export class SessionManager {
 
     const now = Date.now();
     const recent = (this.agentSends.get(threadKey) ?? []).filter((t) => now - t < 3600_000);
-    if (recent.length >= MAX_AGENT_SENDS_PER_HOUR) {
+    if (recent.length >= this.agentConfig.maxHandoffsPerHour) {
       return { ok: false, error: 'agent send rate limit reached for this thread' };
     }
     recent.push(now);
@@ -478,6 +497,34 @@ export class SessionManager {
     }
     this.log.info({ threadKey, from, triggered: hadMention ? routed.agent : null }, 'agent send');
     return { ok: true };
+  }
+
+  /** FIFO per-agent concurrency gate (separate from the global semaphore). */
+  private async acquireAgentSlot(
+    agent: string,
+    cap: number | undefined,
+    onWait: () => void,
+  ): Promise<void> {
+    if (cap !== undefined) {
+      let notified = false;
+      while ((this.agentRunning.get(agent) ?? 0) >= cap) {
+        if (!notified) {
+          notified = true;
+          onWait();
+        }
+        await new Promise<void>((resolve) => {
+          const w = this.agentWaiters.get(agent) ?? [];
+          w.push(resolve);
+          this.agentWaiters.set(agent, w);
+        });
+      }
+    }
+    this.agentRunning.set(agent, (this.agentRunning.get(agent) ?? 0) + 1);
+  }
+
+  private releaseAgentSlot(agent: string): void {
+    this.agentRunning.set(agent, Math.max(0, (this.agentRunning.get(agent) ?? 0) - 1));
+    this.agentWaiters.get(agent)?.shift()?.();
   }
 
   snapshot(): SessionSnapshot[] {

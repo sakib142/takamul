@@ -24,7 +24,16 @@ function setup(opts: {
   script?: AgentEvent[] | ((o: never) => AgentEvent[]);
   delayMs?: number;
   maxConcurrent?: number;
-  agents?: Record<string, { runner: 'claude-code'; model?: string }>;
+  agents?: Record<
+    string,
+    {
+      runner: 'claude-code';
+      model?: string;
+      description?: string;
+      maxConcurrent?: number;
+      orchestrator?: boolean;
+    }
+  >;
 } = {}) {
   const connector = new FakeConnector({ minEditIntervalMs: 1 });
   const runner = new ScriptedAgentRunner(
@@ -38,6 +47,7 @@ function setup(opts: {
       dangerouslyAllowAll: false,
       allowedTools: [],
       maxConcurrentSessions: opts.maxConcurrent ?? 3,
+      maxHandoffsPerHour: 20,
       idleTimeoutMinutes: 60,
       allowedWorkdirs: ['/tmp'],
     },
@@ -239,6 +249,52 @@ describe('SessionManager', () => {
     expect(runner.runCount).toBe(1); // self-mention does not re-trigger
     const missing = await manager.agentSend('fake:ghost:9', 'claude', '@reviewer hi');
     expect(missing.ok).toBe(false);
+  });
+
+  it('enforces a per-agent concurrency cap across threads', async () => {
+    const { connector, runner, manager } = setup({
+      agents: { claude: { runner: 'claude-code', maxConcurrent: 1 } },
+      delayMs: 40,
+    });
+    manager.handle(makeMessage({ threadKey: 'fake:a:1' }));
+    await settle(5);
+    manager.handle(makeMessage({ threadKey: 'fake:b:1' }));
+    await settle(10);
+    // Second task waits on the agent cap, not the global semaphore (cap 3).
+    const notice = connector.calls.find((c) => c.text.includes('concurrency limit'));
+    expect(notice).toBeTruthy();
+    expect(manager.snapshot().filter((s) => s.state === 'running')).toHaveLength(1);
+    await settle(500);
+    expect(runner.runCount).toBe(2);
+  });
+
+  it('includes agent descriptions in the delegation roster', async () => {
+    const { runner, manager } = setup({
+      agents: {
+        claude: { runner: 'claude-code' },
+        reviewer: { runner: 'claude-code', description: 'reviews diffs', model: 'claude-sonnet-5' },
+      },
+    });
+    manager.handle(makeMessage());
+    await settle();
+    const hint = runner.lastOptions?.systemPromptAppend ?? '';
+    expect(hint).toContain('reviewer (reviews diffs · claude-sonnet-5)');
+    expect(hint).not.toContain('ORCHESTRATOR');
+  });
+
+  it('adds the orchestrator paragraph only for the flagged agent', async () => {
+    const { runner, manager } = setup({
+      agents: {
+        lead: { runner: 'claude-code', orchestrator: true },
+        builder: { runner: 'claude-code', description: 'implements features' },
+      },
+    });
+    manager.handle(makeMessage({ text: 'lead: plan this' }));
+    await settle();
+    expect(runner.lastOptions?.systemPromptAppend).toContain('You are the ORCHESTRATOR');
+    manager.handle(makeMessage({ text: 'builder: do a thing' }));
+    await settle();
+    expect(runner.lastOptions?.systemPromptAppend).not.toContain('You are the ORCHESTRATOR');
   });
 
   it('injects the handoff environment and capability note into runs', async () => {

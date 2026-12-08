@@ -26,11 +26,20 @@ export const agentDefSchema = z.object({
   runner: z.enum(['claude-code']),
   /** Model override passed to the runner (e.g. "claude-sonnet-5"). */
   model: z.string().min(1).optional(),
+  /** Capability tag other agents see when deciding who to delegate to. */
+  description: z.string().min(1).optional(),
+  /** Max simultaneous turns for this agent across all threads. */
+  maxConcurrent: z.number().int().min(1).optional(),
+  /** Orchestrator: decomposes multi-part tasks and delegates via mentions. */
+  orchestrator: z.boolean().optional(),
 });
 
 export const agentsSchema = z
   .record(z.string().regex(/^[a-z0-9_-]+$/i, 'agent names: letters, digits, _ -'), agentDefSchema)
-  .refine((a) => Object.keys(a).length > 0, { message: 'define at least one agent' });
+  .refine((a) => Object.keys(a).length > 0, { message: 'define at least one agent' })
+  .refine((a) => Object.values(a).filter((d) => d.orchestrator).length <= 1, {
+    message: 'at most one agent can be the orchestrator',
+  });
 
 export const webConfigSchema = z.object({
   /** Local-only chat UI; the server binds to 127.0.0.1. */
@@ -58,6 +67,8 @@ export const agentConfigSchema = z
      */
     allowedTools: z.array(z.string()).default([]),
     maxConcurrentSessions: z.number().int().min(1).max(20).default(3),
+    /** Cap on agent-to-agent handoffs per thread per hour (loop backstop). */
+    maxHandoffsPerHour: z.number().int().min(1).default(20),
     idleTimeoutMinutes: z.number().int().min(1).default(60),
     /** Every mapped cwd must resolve inside one of these roots. */
     allowedWorkdirs: z.array(z.string().min(1)).min(1),

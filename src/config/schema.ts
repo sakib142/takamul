@@ -72,6 +72,10 @@ export const agentConfigSchema = z
     idleTimeoutMinutes: z.number().int().min(1).default(60),
     /** Every mapped cwd must resolve inside one of these roots. */
     allowedWorkdirs: z.array(z.string().min(1)).min(1),
+    /** Give every session its own git worktree so parallel agents never collide. */
+    worktrees: z.boolean().default(false),
+    /** Where per-session worktrees are created. */
+    worktreeRoot: z.string().min(1).optional(),
   })
   .refine(
     (a) => a.permissionMode !== 'bypassPermissions' || a.dangerouslyAllowAll,

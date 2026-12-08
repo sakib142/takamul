@@ -127,6 +127,8 @@ export interface SessionSnapshot {
   /** Cumulative cost and completed turns for this session (daemon lifetime). */
   costUsd: number;
   turns: number;
+  /** Original repo when the session runs in a dedicated worktree. */
+  repoCwd?: string;
 }
 
 /** Daemon-lifetime totals (since start — not calendar-day). */

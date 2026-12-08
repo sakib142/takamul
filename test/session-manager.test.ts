@@ -50,6 +50,7 @@ function setup(opts: {
       maxHandoffsPerHour: 20,
       idleTimeoutMinutes: 60,
       allowedWorkdirs: ['/tmp'],
+      worktrees: false,
     },
     opts.agents ?? { claude: { runner: 'claude-code' } },
     new Map([['claude-code', runner]]),

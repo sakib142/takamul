@@ -9,6 +9,7 @@ import { defaultSocketPath, startIpcServer } from './status/ipc.js';
 import { checkAccess } from './core/acl.js';
 import { ExtraWorkdirs } from './core/extra-workdirs.js';
 import { ProjectIndex } from './core/projects.js';
+import { defaultWorktreeRoot } from './core/worktrees.js';
 import { SessionManager } from './core/session-manager.js';
 import { SessionStore } from './core/session-store.js';
 import type { DaemonStatus, IncomingMessage, PlatformConnector } from './core/types.js';
@@ -31,6 +32,13 @@ export class Daemon {
     if (config.telegram) {
       this.connectors.set('telegram', new TelegramConnector(config.telegram));
     }
+    if (config.agent.worktrees) {
+      const root = config.agent.worktreeRoot ?? defaultWorktreeRoot();
+      if (!config.agent.allowedWorkdirs.includes(root)) {
+        config.agent.allowedWorkdirs.push(root);
+      }
+    }
+
     // Manual folder grants extend the live allowlist array in place, so
     // ACL, /cd, and project discovery all honor them without re-wiring.
     const extras = new ExtraWorkdirs();

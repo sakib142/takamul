@@ -4,6 +4,9 @@ import { StreamRenderer } from '../render/stream-renderer.js';
 import { routeAgent } from './agents.js';
 import { ProjectIndex } from './projects.js';
 import type { SessionStore } from './session-store.js';
+import { defaultWorktreeRoot, ensureWorktree } from './worktrees.js';
+import { expandHome } from '../config/loader.js';
+import { resolve as resolvePath, sep } from 'node:path';
 import type {
   AgentRunner,
   IncomingMessage,
@@ -29,6 +32,9 @@ interface SessionState {
   awaitingReply: boolean;
   costUsd: number;
   turns: number;
+  /** Original repo when cwd was swapped for a per-session worktree. */
+  repoCwd?: string;
+  worktreeChecked?: boolean;
 }
 
 interface Logger {
@@ -390,6 +396,40 @@ export class SessionManager {
         ? '\nYou are the ORCHESTRATOR: for multi-part tasks, break the work into clear sub-tasks and delegate each to the best-suited agent with send "@<agent> <sub-task>". Collect their results from the thread, track what is outstanding, and summarize the outcome. Prefer delegating specialist work over doing it yourself.'
         : '');
 
+    // Worktree isolation: swap the session onto its own branch/worktree the
+    // first time it runs (or reattach to it on resume).
+    if (this.agentConfig.worktrees && !session.worktreeChecked) {
+      session.worktreeChecked = true;
+      const root = resolvePath(
+        expandHome(this.agentConfig.worktreeRoot ?? defaultWorktreeRoot()),
+      );
+      if (!session.cwd.startsWith(root + sep)) {
+        const slug = session.sessionKey.replace(/[^a-zA-Z0-9_-]+/g, '-');
+        const wt = await ensureWorktree(session.cwd, root, slug);
+        if (wt.ok) {
+          session.repoCwd = session.cwd;
+          session.cwd = wt.path;
+          this.log.info(
+            { sessionKey: session.sessionKey, worktree: wt.path, branch: wt.branch },
+            'session attached to worktree',
+          );
+        } else {
+          this.log.warn(
+            { sessionKey: session.sessionKey, err: wt.error },
+            'worktree setup failed; using the repo directly',
+          );
+          void connector
+            .post(
+              msg.threadRef,
+              connector.format(
+                `⚠ Worktree setup failed (${wt.error}) — working directly in the repo.`,
+              ),
+            )
+            .catch(() => undefined);
+        }
+      }
+    }
+
     try {
       await renderer.start();
       const events = runner.run({
@@ -540,6 +580,7 @@ export class SessionManager {
       awaitingReply: s.awaitingReply,
       costUsd: s.costUsd,
       turns: s.turns,
+      repoCwd: s.repoCwd,
     }));
   }
 

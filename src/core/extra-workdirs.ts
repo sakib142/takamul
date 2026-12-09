@@ -5,7 +5,7 @@ import { dirname, join, resolve } from 'node:path';
 export function defaultExtraWorkdirsPath(): string {
   const xdg = process.env.XDG_STATE_HOME;
   const base = xdg && xdg.trim() !== '' ? xdg : join(homedir(), '.local', 'state');
-  return join(base, 'codemux', 'extra-workdirs.json');
+  return join(base, 'takamul', 'extra-workdirs.json');
 }
 
 /**

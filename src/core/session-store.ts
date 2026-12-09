@@ -11,7 +11,7 @@ export interface StoredSession {
 export function defaultStatePath(): string {
   const xdg = process.env.XDG_STATE_HOME;
   const base = xdg && xdg.trim() !== '' ? xdg : join(homedir(), '.local', 'state');
-  return join(base, 'codemux', 'sessions.json');
+  return join(base, 'takamul', 'sessions.json');
 }
 
 /**

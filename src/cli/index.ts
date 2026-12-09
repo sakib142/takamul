@@ -10,7 +10,7 @@ import { cmdStatus } from './cmd-status.js';
 const program = new Command();
 
 program
-  .name('codemux')
+  .name('takamul')
   .description(
     'Local daemon bridging Slack and Telegram threads to live-streaming Claude Code sessions',
   )

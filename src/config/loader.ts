@@ -8,7 +8,7 @@ export class ConfigError extends Error {}
 export function defaultConfigPath(): string {
   const xdg = process.env.XDG_CONFIG_HOME;
   const base = xdg && xdg.trim() !== '' ? xdg : join(homedir(), '.config');
-  return join(base, 'codemux', 'config.json');
+  return join(base, 'takamul', 'config.json');
 }
 
 export function expandHome(p: string): string {
@@ -73,7 +73,7 @@ export function loadConfig(path?: string): LoadedConfig {
   const configPath = path ? resolve(expandHome(path)) : defaultConfigPath();
   if (!isAbsolute(configPath) || !existsSync(configPath)) {
     throw new ConfigError(
-      `config file not found: ${configPath}\nRun "codemux init" to create one.`,
+      `config file not found: ${configPath}\nRun "takamul init" to create one.`,
     );
   }
 

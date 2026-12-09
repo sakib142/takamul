@@ -47,9 +47,9 @@ interface Logger {
 const STOP_COMMANDS = new Set(['stop', '/stop']);
 
 export interface SessionManagerExtras {
-  /** Unix socket path exposed to sessions for `codemux send`. */
+  /** Unix socket path exposed to sessions for `takamul send`. */
   socketPath?: string;
-  /** Absolute path of the running CLI entry, exposed as CODEMUX_CLI. */
+  /** Absolute path of the running CLI entry, exposed as TAKAMUL_CLI. */
   cliPath?: string;
 }
 
@@ -389,12 +389,12 @@ export class SessionManager {
       })
       .join('\n');
     const sendHint =
-      `You are "${session.agent}", a codemux chat agent` +
+      `You are "${session.agent}", a takamul chat agent` +
       (others.length ? ` working alongside other agents:\n${roster}\n` : '. ') +
       'To post a short note into the chat thread, or to hand work to another agent, run:\n' +
-      '  node "$CODEMUX_CLI" send "<message>"\n' +
+      '  node "$TAKAMUL_CLI" send "<message>"\n' +
       'A message starting with "@<agent-name> " triggers that agent in this thread, e.g.\n' +
-      '  node "$CODEMUX_CLI" send "@reviewer please review the uncommitted diff"\n' +
+      '  node "$TAKAMUL_CLI" send "@reviewer please review the uncommitted diff"\n' +
       'Hand off only when the user\'s request calls for it. Your own final reply is posted to the thread automatically — never use send for it.' +
       (def.orchestrator
         ? `\nYou are the ORCHESTRATOR: for multi-part tasks, break the work into clear sub-tasks and delegate each to the best-suited agent with send "@<agent> <sub-task>". IMPORTANT: your turn ends when you finish — you are only triggered again by a new mention — so always instruct each delegate to send their result back to you (tell them: reply via send "@${session.agent} <your result>"). When results come back, combine them, track what is outstanding, and summarize. Prefer delegating specialist work over doing it yourself.`
@@ -446,10 +446,10 @@ export class SessionManager {
         allowedTools: this.agentConfig.allowedTools,
         systemPromptAppend: sendHint,
         env: {
-          CODEMUX_THREAD_KEY: session.threadKey,
-          CODEMUX_AGENT: session.agent,
-          ...(this.extras.socketPath ? { CODEMUX_SOCKET: this.extras.socketPath } : {}),
-          ...(this.extras.cliPath ? { CODEMUX_CLI: this.extras.cliPath } : {}),
+          TAKAMUL_THREAD_KEY: session.threadKey,
+          TAKAMUL_AGENT: session.agent,
+          ...(this.extras.socketPath ? { TAKAMUL_SOCKET: this.extras.socketPath } : {}),
+          ...(this.extras.cliPath ? { TAKAMUL_CLI: this.extras.cliPath } : {}),
         },
         abort: abort.signal,
       });
@@ -495,7 +495,7 @@ export class SessionManager {
   }
 
   /**
-   * An agent (via `codemux send` inside its session) posts into its thread.
+   * An agent (via `takamul send` inside its session) posts into its thread.
    * The note is always shown; a leading "@<agent>" mention additionally
    * triggers that agent — botmux semantics: no mention, no trigger.
    */

@@ -8,7 +8,7 @@ export const PAGE_HTML = `<!doctype html>
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>codemux</title>
+<title>takamul</title>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@600;700&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500;700&family=Rajdhani:wght@600;700&family=Manrope:wght@400;500;600&family=Fira+Code:wght@400;500&family=Oxanium:wght@600;700&family=Red+Hat+Text:wght@400;500;600&family=Red+Hat+Mono:wght@400;500&display=swap">
 <style>
   :root {
@@ -359,7 +359,7 @@ export const PAGE_HTML = `<!doctype html>
 </head>
 <body>
 <div class="mstrip">
-  <span class="brand"><span class="gem">◆</span>CODEMUX</span>
+  <span class="brand"><span class="gem">◆</span>TAKAMUL</span>
   <span class="ind"><span class="lamp ok" id="sysLamp"></span><span id="sysTxt">SYS NOMINAL</span></span>
   <span class="ind hidesm" id="linkInd"><span class="lamp ok"></span>LINK · WEB</span>
   <span class="ind" id="crewInd"><span class="lamp" id="crewLamp"></span><span id="crewTxt">CREW</span></span>
@@ -404,10 +404,10 @@ export const PAGE_HTML = `<!doctype html>
   // then lives in localStorage; appended to every API call and the SSE URL.
   var tm = /^#t=([^&]+)/.exec(location.hash || '');
   if (tm) {
-    localStorage.setItem('codemux-token', decodeURIComponent(tm[1]));
+    localStorage.setItem('takamul-token', decodeURIComponent(tm[1]));
     location.hash = '#/work';
   }
-  var TOKEN = localStorage.getItem('codemux-token') || '';
+  var TOKEN = localStorage.getItem('takamul-token') || '';
   function api(p) {
     if (!TOKEN) return p;
     return p + (p.indexOf('?') >= 0 ? '&' : '?') + 'token=' + encodeURIComponent(TOKEN);
@@ -420,11 +420,11 @@ export const PAGE_HTML = `<!doctype html>
     if (name === 'amber') delete document.documentElement.dataset.skin;
     else document.documentElement.dataset.skin = name;
     skinBtn.textContent = name;
-    localStorage.setItem('codemux-skin', name);
+    localStorage.setItem('takamul-skin', name);
   }
-  applySkin(localStorage.getItem('codemux-skin') || 'amber');
+  applySkin(localStorage.getItem('takamul-skin') || 'amber');
   skinBtn.addEventListener('click', function () {
-    var cur = localStorage.getItem('codemux-skin') || 'amber';
+    var cur = localStorage.getItem('takamul-skin') || 'amber';
     applySkin(SKINS[(SKINS.indexOf(cur) + 1) % SKINS.length]);
   });
 
@@ -695,7 +695,7 @@ export const PAGE_HTML = `<!doctype html>
     var id = 't' + Date.now().toString(36);
     postMessage(id, text, $('qAgent').value || undefined, $('qProject').value || undefined)
       .then(function () {
-        sessionStorage.setItem('codemux-project-' + id, $('qProject').value || '');
+        sessionStorage.setItem('takamul-project-' + id, $('qProject').value || '');
         location.hash = '#/session/' + id;
       });
   }
@@ -769,10 +769,10 @@ export const PAGE_HTML = `<!doctype html>
     $('main').innerHTML = h;
     fillAgentSelect($('cAgent'));
     fillProjectSelect($('cProject'));
-    var saved = sessionStorage.getItem('codemux-project-' + route.thread);
+    var saved = sessionStorage.getItem('takamul-project-' + route.thread);
     if (saved) $('cProject').value = saved;
     $('cProject').addEventListener('change', function () {
-      sessionStorage.setItem('codemux-project-' + route.thread, $('cProject').value);
+      sessionStorage.setItem('takamul-project-' + route.thread, $('cProject').value);
     });
     $('abort').addEventListener('click', function () { postMessage(route.thread, 'stop'); });
     $('closeS').addEventListener('click', closeSession);
@@ -943,7 +943,7 @@ export const PAGE_HTML = `<!doctype html>
           chat.out[id] = b.dataset.desired === '1';
           renderEntry({ id: id, role: 'bot', html: chat.html[id] }, true);
         } else if (act === 'term') {
-          copyText('codemux chat ' + route.thread).then(function () {
+          copyText('takamul chat ' + route.thread).then(function () {
             toast('Attach command copied — paste it in a terminal');
           });
         } else if (act === 'stop') {

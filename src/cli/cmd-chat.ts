@@ -73,7 +73,7 @@ export async function cmdChat(
   if (!base) {
     const { config } = loadConfig(opts.config);
     if (!config.web) {
-      console.error('the web connector is not configured — codemux chat needs it.');
+      console.error('the web connector is not configured — takamul chat needs it.');
       process.exit(1);
     }
     base = `http://127.0.0.1:${config.web.port}`;

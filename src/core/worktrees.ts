@@ -6,7 +6,7 @@ import { join } from 'node:path';
 export function defaultWorktreeRoot(): string {
   const xdg = process.env.XDG_STATE_HOME;
   const base = xdg && xdg.trim() !== '' ? xdg : join(homedir(), '.local', 'state');
-  return join(base, 'codemux', 'worktrees');
+  return join(base, 'takamul', 'worktrees');
 }
 
 function git(args: string[], cwd: string): Promise<string> {
@@ -32,7 +32,7 @@ export async function ensureWorktree(
   if (!existsSync(join(repo, '.git'))) {
     return { ok: false, error: 'not a git repository' };
   }
-  const branch = `codemux/${sessionSlug}`;
+  const branch = `takamul/${sessionSlug}`;
   const path = join(root, sessionSlug);
   if (existsSync(path)) {
     return { ok: true, path, branch }; // session resumes its existing worktree

@@ -6,7 +6,7 @@ import { defaultConfigPath } from '../config/loader.js';
 const SLACK_HELP = `
 Slack setup:
   1. Go to https://api.slack.com/apps -> "Create New App" -> "From a manifest"
-     and paste examples/slack-app-manifest.json from the codemux repo
+     and paste examples/slack-app-manifest.json from the takamul repo
      (Socket Mode on, events: app_mention + message, scopes: app_mentions:read,
      chat:write, channels:history, im:history).
   2. "Install to Workspace", then copy:
@@ -32,7 +32,7 @@ export async function cmdInit(opts: { config?: string }): Promise<void> {
   const rl = createInterface({ input: process.stdin, output: process.stdout });
   const ask = async (q: string): Promise<string> => (await rl.question(q)).trim();
 
-  console.log('codemux init — minimal interactive setup\n');
+  console.log('takamul init — minimal interactive setup\n');
 
   const config: Record<string, unknown> = {};
 
@@ -83,5 +83,5 @@ export async function cmdInit(opts: { config?: string }): Promise<void> {
   mkdirSync(dirname(path), { recursive: true });
   writeFileSync(path, JSON.stringify(config, null, 2) + '\n', { mode: 0o600 });
   console.log(`\nWrote ${path} (mode 600).`);
-  console.log('Review it, then run: codemux start');
+  console.log('Review it, then run: takamul start');
 }

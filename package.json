@@ -1,11 +1,11 @@
 {
-  "name": "codemux",
+  "name": "takamul",
   "version": "0.1.0",
   "description": "Local daemon that bridges Slack and Telegram threads to live-streaming Claude Code sessions on your machine",
   "type": "module",
   "license": "MIT",
   "bin": {
-    "codemux": "dist/cli.js"
+    "takamul": "dist/cli.js"
   },
   "files": [
     "dist",

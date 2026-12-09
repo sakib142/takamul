@@ -40,7 +40,7 @@ function setup(opts: {
     (opts.script as AgentEvent[]) ?? okTurn,
     opts.delayMs ?? 0,
   );
-  const store = new SessionStore(join(mkdtempSync(join(tmpdir(), 'codemux-')), 's.json'));
+  const store = new SessionStore(join(mkdtempSync(join(tmpdir(), 'takamul-')), 's.json'));
   const manager = new SessionManager(
     {
       permissionMode: 'acceptEdits',
@@ -304,8 +304,8 @@ describe('SessionManager', () => {
     });
     manager.handle(makeMessage());
     await settle();
-    expect(runner.lastOptions?.env?.CODEMUX_THREAD_KEY).toBe('fake:chan:1');
-    expect(runner.lastOptions?.env?.CODEMUX_AGENT).toBe('claude');
+    expect(runner.lastOptions?.env?.TAKAMUL_THREAD_KEY).toBe('fake:chan:1');
+    expect(runner.lastOptions?.env?.TAKAMUL_AGENT).toBe('claude');
     expect(runner.lastOptions?.systemPromptAppend).toContain('reviewer');
     expect(runner.lastOptions?.systemPromptAppend).toContain('send');
   });
@@ -315,7 +315,7 @@ describe('SessionManager', () => {
     manager.handle(makeMessage({ text: 'first task' }));
     await settle();
     // Must live under the allowlisted /tmp root (macOS tmpdir() is /var/folders).
-    const newDir = mkdtempSync('/tmp/codemux-cd-');
+    const newDir = mkdtempSync('/tmp/takamul-cd-');
     manager.handle(makeMessage({ text: `/cd ${newDir}` }));
     await settle();
     const note = connector.calls.find((c) => c.text.includes('Working directory'));

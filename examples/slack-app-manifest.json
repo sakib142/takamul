@@ -1,12 +1,12 @@
 {
   "display_information": {
-    "name": "codemux",
+    "name": "takamul",
     "description": "Bridge threads to live-streaming Claude Code sessions on your machine",
     "background_color": "#1a1a2e"
   },
   "features": {
     "bot_user": {
-      "display_name": "codemux",
+      "display_name": "takamul",
       "always_online": true
     }
   },

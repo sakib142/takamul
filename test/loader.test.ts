@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { ConfigError, loadConfig, resolveEnvRefs, resolveWorkdir } from '../src/config/loader.js';
 
 function writeConfig(obj: unknown): string {
-  const dir = mkdtempSync(join(tmpdir(), 'codemux-cfg-'));
+  const dir = mkdtempSync(join(tmpdir(), 'takamul-cfg-'));
   const path = join(dir, 'config.json');
   writeFileSync(path, JSON.stringify(obj), { mode: 0o600 });
   return path;
@@ -29,65 +29,65 @@ afterEach(() => {
 
 describe('resolveEnvRefs', () => {
   it('substitutes ${VAR} references', () => {
-    process.env.CODEMUX_TEST_TOKEN = 'secret';
+    process.env.TAKAMUL_TEST_TOKEN = 'secret';
     const missing: string[] = [];
-    const out = resolveEnvRefs({ a: '${CODEMUX_TEST_TOKEN}' }, missing) as { a: string };
+    const out = resolveEnvRefs({ a: '${TAKAMUL_TEST_TOKEN}' }, missing) as { a: string };
     expect(out.a).toBe('secret');
     expect(missing).toHaveLength(0);
   });
 
   it('collects missing variables', () => {
     const missing: string[] = [];
-    resolveEnvRefs({ a: '${CODEMUX_DOES_NOT_EXIST}' }, missing);
-    expect(missing).toContain('CODEMUX_DOES_NOT_EXIST');
+    resolveEnvRefs({ a: '${TAKAMUL_DOES_NOT_EXIST}' }, missing);
+    expect(missing).toContain('TAKAMUL_DOES_NOT_EXIST');
   });
 });
 
 describe('resolveWorkdir', () => {
   it('rejects directories outside the allowlist', () => {
-    const root = mkdtempSync(join(tmpdir(), 'codemux-root-'));
-    const outside = mkdtempSync(join(tmpdir(), 'codemux-outside-'));
+    const root = mkdtempSync(join(tmpdir(), 'takamul-root-'));
+    const outside = mkdtempSync(join(tmpdir(), 'takamul-outside-'));
     expect(resolveWorkdir(outside, [root]).ok).toBe(false);
     expect(resolveWorkdir(root, [root]).ok).toBe(true);
   });
 
   it('rejects missing directories', () => {
-    const root = mkdtempSync(join(tmpdir(), 'codemux-root-'));
+    const root = mkdtempSync(join(tmpdir(), 'takamul-root-'));
     expect(resolveWorkdir(join(root, 'missing'), [root]).ok).toBe(false);
   });
 });
 
 describe('loadConfig', () => {
   it('loads a valid config and applies defaults', () => {
-    const workdir = mkdtempSync(join(tmpdir(), 'codemux-wd-'));
+    const workdir = mkdtempSync(join(tmpdir(), 'takamul-wd-'));
     const { config } = loadConfig(writeConfig(validConfig(workdir)));
     expect(config.agent.permissionMode).toBe('acceptEdits');
     expect(config.agent.maxConcurrentSessions).toBe(3);
   });
 
   it('fails on a config with no platform', () => {
-    const workdir = mkdtempSync(join(tmpdir(), 'codemux-wd-'));
+    const workdir = mkdtempSync(join(tmpdir(), 'takamul-wd-'));
     const path = writeConfig({ agent: { allowedWorkdirs: [workdir] } });
     expect(() => loadConfig(path)).toThrow(ConfigError);
   });
 
   it('fails when a mapped cwd is outside allowedWorkdirs', () => {
-    const workdir = mkdtempSync(join(tmpdir(), 'codemux-wd-'));
-    const outside = mkdtempSync(join(tmpdir(), 'codemux-out-'));
+    const workdir = mkdtempSync(join(tmpdir(), 'takamul-wd-'));
+    const outside = mkdtempSync(join(tmpdir(), 'takamul-out-'));
     const cfg = validConfig(workdir);
     cfg.telegram.chats['*'] = { cwd: outside };
     expect(() => loadConfig(writeConfig(cfg))).toThrow(/outside agent.allowedWorkdirs/);
   });
 
   it('fails on bypassPermissions without dangerouslyAllowAll', () => {
-    const workdir = mkdtempSync(join(tmpdir(), 'codemux-wd-'));
+    const workdir = mkdtempSync(join(tmpdir(), 'takamul-wd-'));
     const cfg = validConfig(workdir) as Record<string, any>;
     cfg.agent.permissionMode = 'bypassPermissions';
     expect(() => loadConfig(writeConfig(cfg))).toThrow(/dangerouslyAllowAll/);
   });
 
   it('warns on an empty allowlist instead of failing', () => {
-    const workdir = mkdtempSync(join(tmpdir(), 'codemux-wd-'));
+    const workdir = mkdtempSync(join(tmpdir(), 'takamul-wd-'));
     const cfg = validConfig(workdir);
     cfg.telegram.allowedUserIds = [];
     const { warnings } = loadConfig(writeConfig(cfg));
@@ -95,6 +95,6 @@ describe('loadConfig', () => {
   });
 
   it('fails on a missing file with a pointer to init', () => {
-    expect(() => loadConfig('/nonexistent/config.json')).toThrow(/codemux init/);
+    expect(() => loadConfig('/nonexistent/config.json')).toThrow(/takamul init/);
   });
 });

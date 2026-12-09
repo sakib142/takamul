@@ -56,7 +56,7 @@ export class Scheduler {
     }
   }
 
-  /** Fire one schedule immediately (CLI `codemux trigger <name>`, tests). */
+  /** Fire one schedule immediately (CLI `takamul trigger <name>`, tests). */
   runNow(name: string): boolean {
     const s = this.schedules.find((x) => x.name === name);
     if (!s) return false;

@@ -7,7 +7,7 @@ import type { DaemonStatus } from '../core/types.js';
 export function defaultSocketPath(): string {
   const xdg = process.env.XDG_STATE_HOME;
   const base = xdg && xdg.trim() !== '' ? xdg : join(homedir(), '.local', 'state');
-  return join(base, 'codemux', 'daemon.sock');
+  return join(base, 'takamul', 'daemon.sock');
 }
 
 export interface StatusRequest {
@@ -43,7 +43,7 @@ export interface IpcHandlers {
 /**
  * JSON-lines request/response over a unix socket: one request per
  * connection, one JSON response, then the server closes the stream.
- * Serves `codemux status` and in-session `codemux send`.
+ * Serves `takamul status` and in-session `takamul send`.
  */
 export function startIpcServer(
   handlers: IpcHandlers,

@@ -37,7 +37,7 @@ describe.skipIf(!gitAvailable())('ensureWorktree', () => {
     const repo = makeRepo();
     const root = mkdtempSync(join(tmpdir(), 'cmx-wtroot-'));
     const first = await ensureWorktree(repo, root, 'web-t1-claude');
-    expect(first).toMatchObject({ ok: true, branch: 'codemux/web-t1-claude' });
+    expect(first).toMatchObject({ ok: true, branch: 'takamul/web-t1-claude' });
     if (!first.ok) return;
     expect(existsSync(join(first.path, 'a.txt'))).toBe(true);
     const again = await ensureWorktree(repo, root, 'web-t1-claude');

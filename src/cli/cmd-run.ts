@@ -4,7 +4,7 @@ import { ClaudeCodeRunner } from '../agent/claude-code-runner.js';
 /**
  * Hidden debug command: run one agent turn without any chat platform and
  * print the normalized event stream. Used to verify the runner and session
- * resume in isolation (`codemux run -C ~/proj "list the files here"`).
+ * resume in isolation (`takamul run -C ~/proj "list the files here"`).
  */
 export async function cmdRun(
   prompt: string,

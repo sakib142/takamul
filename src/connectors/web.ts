@@ -264,7 +264,7 @@ export class WebConnector implements PlatformConnector {
         this.nativePickInFlight = true;
         const child = execFile(
           'osascript',
-          ['-e', 'POSIX path of (choose folder with prompt "Choose a project folder for codemux")'],
+          ['-e', 'POSIX path of (choose folder with prompt "Choose a project folder for takamul")'],
           { timeout: 120_000 },
           (err, stdout) => {
             this.nativePickInFlight = false;

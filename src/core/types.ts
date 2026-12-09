@@ -1,5 +1,5 @@
 /**
- * Core seams of codemux. Everything else in the system depends on these
+ * Core seams of takamul. Everything else in the system depends on these
  * interfaces; connectors and agent runners are plugged in behind them.
  *
  * Import rules: core never imports from connectors/ or agent/.
@@ -113,7 +113,7 @@ export interface AgentRunner {
   preflight(): Promise<void>;
 }
 
-/** Status snapshot served over the IPC socket for `codemux status`. */
+/** Status snapshot served over the IPC socket for `takamul status`. */
 export interface SessionSnapshot {
   threadKey: string;
   agent: string;

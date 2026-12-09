@@ -1,14 +1,16 @@
-# codemux
+# Takamul — تكامل
 
-Drive Claude Code from Slack or Telegram. codemux is a small daemon that runs on your own machine: mention the bot in a thread and it spawns a Claude Code session in the project directory you mapped to that channel, streams the agent's progress back into the thread as a live-updating message, and keeps the conversation going — replies in the same thread resume the same session, even after a daemon restart.
+> *Takamul* (Arabic: تكامل) means **integration** — and, at its root, a team whose members complete one another. That is the whole idea: your chat surfaces, your terminal, and a squad of AI coding agents, integrated into one conversation.
+
+Drive Claude Code from Slack or Telegram. Takamul is a small daemon that runs on your own machine: mention the bot in a thread and it spawns a Claude Code session in the project directory you mapped to that channel, streams the agent's progress back into the thread as a live-updating message, and keeps the conversation going — replies in the same thread resume the same session, even after a daemon restart.
 
 Everything runs locally. Your code never leaves your machine, there is no hosted service, no public webhook endpoint, and no tunnel: Slack is connected over Socket Mode (an outbound WebSocket) and Telegram over long polling.
 
 ## What it looks like
 
 ```
-you      @codemux run the tests and fix whatever fails
-codemux  ▍ working…
+you      @takamul run the tests and fix whatever fails
+takamul  ▍ working…
          ⚙︎ Bash: npm test
          ⚙︎ Edit: src/parser.ts
          ⚙︎ Bash: npm test
@@ -16,32 +18,32 @@ codemux  ▍ working…
          timezones. Fixed and all 14 tests pass now.
          ✓ 48s · $0.12
 you      (in the same thread) now commit that
-codemux  ▍ working…   ← same session, full context kept
+takamul  ▍ working…   ← same session, full context kept
 ```
 
 ## Requirements
 
 - Node.js 20 or newer
-- [Claude Code](https://claude.com/claude-code) installed and logged in (codemux drives it through the Claude Agent SDK, using your existing login)
+- [Claude Code](https://claude.com/claude-code) installed and logged in (takamul drives it through the Claude Agent SDK, using your existing login)
 - A Slack workspace where you can create an app, a Telegram bot from @BotFather, or both
 
 ## Install
 
 ```sh
-npm install -g codemux
+npm install -g takamul
 ```
 
 ## Setup
 
 ```sh
-codemux init    # interactive: tokens, allowlist, channel-to-directory mapping
-codemux start   # run the daemon (foreground)
-codemux status  # see active sessions
+takamul init    # interactive: tokens, allowlist, channel-to-directory mapping
+takamul start   # run the daemon (foreground)
+takamul status  # see active sessions
 ```
 
 ### Local web UI (no tokens needed)
 
-The fastest way to try codemux — or to test a change — is the built-in web connector. It serves a small chat page on `127.0.0.1` and runs through exactly the same pipeline as the real platforms:
+The fastest way to try takamul — or to test a change — is the built-in web connector. It serves a small chat page on `127.0.0.1` and runs through exactly the same pipeline as the real platforms:
 
 ```json
 {
@@ -50,13 +52,13 @@ The fastest way to try codemux — or to test a change — is the built-in web c
 }
 ```
 
-Run `codemux start` and open http://127.0.0.1:8787. Each browser session is its own thread with its own resumable agent session; the page streams tool activity and output live.
+Run `takamul start` and open http://127.0.0.1:8787. Each browser session is its own thread with its own resumable agent session; the page streams tool activity and output live.
 
-The session screen works like a group chat with your agents: avatars and join events, `@agent` mentions highlighted, and the session name is editable in the header (click it to rename — "Dev Squad", say). Finished replies collapse their tool telemetry behind a **Show output** toggle; each reply also carries a **Terminal** button (copies the `codemux chat <thread>` attach command) and a **Stop** button while it is still streaming. **Close session** stops every agent in the thread and archives it out of the Flight Log — the transcript stays reachable by URL, and sending a new message reopens the thread with fresh sessions.
+The session screen works like a group chat with your agents: avatars and join events, `@agent` mentions highlighted, and the session name is editable in the header (click it to rename — "Dev Squad", say). Finished replies collapse their tool telemetry behind a **Show output** toggle; each reply also carries a **Terminal** button (copies the `takamul chat <thread>` attach command) and a **Stop** button while it is still streaming. **Close session** stops every agent in the thread and archives it out of the Flight Log — the transcript stays reachable by URL, and sending a new message reopens the thread with fresh sessions.
 
 ### Working on your own projects
 
-codemux discovers git repositories under `agent.allowedWorkdirs` (downward only, up to three levels — point it at a folder of repos, not at `~`). In the web UI a project picker in the header chooses which repo a new session works in; `web.cwd` is optional and, when set, acts as the default so the picker is skipped. In any thread, on any platform:
+takamul discovers git repositories under `agent.allowedWorkdirs` (downward only, up to three levels — point it at a folder of repos, not at `~`). In the web UI a project picker in the header chooses which repo a new session works in; `web.cwd` is optional and, when set, acts as the default so the picker is skipped. In any thread, on any platform:
 
 | Command | Effect |
 |---|---|
@@ -69,13 +71,13 @@ Switching only works while the thread is idle, and every directory — picked, d
 
 The project dropdown's **"⋯ Browse folder…"** entry opens a folder browser served by the daemon — navigate anywhere on the machine and click **Use this folder**. On macOS, **Open Finder dialog…** pops a real native Finder chooser instead. (A browser-style upload picker can't do this job: web pages are never told the filesystem path of a folder you select, only its contents — so the daemon provides the picker.)
 
-A manually chosen folder is an explicit **grant**: it's added to the working-directory allowlist, appears in the dropdown as a `▸` entry, and persists in `~/.local/state/codemux/extra-workdirs.json` (logged at startup). Revoke a grant by deleting its line from that file. Raw paths from the browser are never trusted directly — a path is only accepted for a session if it was granted through the picker or lies inside `allowedWorkdirs`.
+A manually chosen folder is an explicit **grant**: it's added to the working-directory allowlist, appears in the dropdown as a `▸` entry, and persists in `~/.local/state/takamul/extra-workdirs.json` (logged at startup). Revoke a grant by deleting its line from that file. Raw paths from the browser are never trusted directly — a path is only accepted for a session if it was granted through the picker or lies inside `allowedWorkdirs`.
 
 ### One session, every screen
 
 A thread is one living session however you look at it — phone browser, desktop browser, and terminal all attach to the same transcript and update live (server-sent events fan out every message to every surface).
 
-- **Terminal**: `codemux chat` lists sessions and attaches (`codemux chat <thread-id>` goes straight in). Everything you type posts to the thread — `@agent` routing, `stop`, `/cd` all work; `/quit` detaches. Messages sent from any other surface, and the agents' replies, print as they land.
+- **Terminal**: `takamul chat` lists sessions and attaches (`takamul chat <thread-id>` goes straight in). Everything you type posts to the thread — `@agent` routing, `stop`, `/cd` all work; `/quit` detaches. Messages sent from any other surface, and the agents' replies, print as they land.
 - **Phone**: set `"host": "0.0.0.0"` and a `"token"` (8+ chars) in the `web` config. Startup logs a ready-to-open URL like `http://192.168.x.x:8787/#t=<token>` — open it on a phone on the same Wi-Fi; the token sticks in the browser after the first visit. A non-loopback host without a token refuses to start, and every API request is token-checked. macOS note: the first time, approve the OS prompts (allow incoming connections for node, and Local Network permission) or the phone can't connect — this applies to any local server.
 - Pick up anywhere: reply from the phone, watch it stream in the terminal, finish at the desk — same session, same worktree, same agent memory.
 
@@ -93,7 +95,7 @@ A thread is one living session however you look at it — phone browser, desktop
 
 ## Configuration
 
-`~/.config/codemux/config.json` (see `examples/config.example.json`):
+`~/.config/takamul/config.json` (see `examples/config.example.json`):
 
 ```json
 {
@@ -120,7 +122,7 @@ A thread is one living session however you look at it — phone browser, desktop
 
 ## Agents (teammates)
 
-codemux can host several named agents that behave like separate teammates in one thread. Each agent has its own resumable session per thread, and they run in parallel — one can implement while another reviews:
+takamul can host several named agents that behave like separate teammates in one thread. Each agent has its own resumable session per thread, and they run in parallel — one can implement while another reviews:
 
 ```json
 {
@@ -145,7 +147,7 @@ If you omit the `agents` section entirely you get a single agent named `claude` 
 Like teammates, agents can pass work along themselves — you don't have to relay. Every session knows how to run
 
 ```sh
-node "$CODEMUX_CLI" send "@reviewer please review the uncommitted diff"
+node "$TAKAMUL_CLI" send "@reviewer please review the uncommitted diff"
 ```
 
 which posts the note into the thread (attributed to the sending agent) and, when it starts with `@<agent-name>`, triggers that agent's own session there. So a single message like "add the feature, run the tests, then hand the diff to @reviewer" runs the whole build-then-review chain: the builder finishes, hands off in-thread, and the reviewer's independent session picks it up — all visible in the conversation. Without a mention, `send` is just a progress note. Handoffs are rate-limited per thread as a loop backstop, self-mentions don't re-trigger, and `stop` still halts everything. (Requires Bash in `agent.allowedTools`, since the agent invokes the CLI.)
@@ -163,7 +165,7 @@ When the roster grows, three controls keep execution predictable:
 
 ### Worktrees: parallel work without collisions
 
-Set `"worktrees": true` under `agent` and every thread's work happens in its own git worktree on branch `codemux/<session>` under `agent.worktreeRoot` (default in the state dir). Agents within one thread share that thread's worktree — a reviewer must see the builder's uncommitted diff — while different threads can never trample each other. Review the branch and merge what you like; cleanup is manual for now (`git worktree remove`, `git branch -D`). Two things to know: worktrees check out **committed** state, so files never committed to the repo won't be there; and the daemon's spawned `git` must work in its environment (on a Mac with the Xcode-shim issue, start the daemon with `DEVELOPER_DIR` set).
+Set `"worktrees": true` under `agent` and every thread's work happens in its own git worktree on branch `takamul/<session>` under `agent.worktreeRoot` (default in the state dir). Agents within one thread share that thread's worktree — a reviewer must see the builder's uncommitted diff — while different threads can never trample each other. Review the branch and merge what you like; cleanup is manual for now (`git worktree remove`, `git branch -D`). Two things to know: worktrees check out **committed** state, so files never committed to the repo won't be there; and the daemon's spawned `git` must work in its environment (on a Mac with the Xcode-shim issue, start the daemon with `DEVELOPER_DIR` set).
 
 ### Scheduled tasks
 
@@ -174,7 +176,7 @@ Set `"worktrees": true` under `agent` and every thread's work happens in its own
 ]
 ```
 
-Each schedule posts its prompt into a stable thread (`sched-<name>`) on the web console, so runs share one resumable session and appear in the Flight Log. Cron strings are validated at startup; `codemux trigger <name>` fires one immediately. Schedules require the web connector.
+Each schedule posts its prompt into a stable thread (`sched-<name>`) on the web console, so runs share one resumable session and appear in the Flight Log. Cron strings are validated at startup; `takamul trigger <name>` fires one immediately. Schedules require the web connector.
 
 ## In-thread commands
 
@@ -190,7 +192,7 @@ Messages sent while a task is running are queued and delivered as one follow-up 
 One process, four parts:
 
 - **Connectors** (`src/connectors/`) speak Slack Socket Mode, Telegram long polling, and a localhost web UI, normalizing everything into one message shape. Adding a platform means implementing a ~250-line `PlatformConnector`.
-- **Session manager** (`src/core/`) maps every thread to a Claude Code session: one in-flight turn per thread, a global concurrency cap, idle eviction, and durable thread-to-session ids in `~/.local/state/codemux/` so resume survives restarts.
+- **Session manager** (`src/core/`) maps every thread to a Claude Code session: one in-flight turn per thread, a global concurrency cap, idle eviction, and durable thread-to-session ids in `~/.local/state/takamul/` so resume survives restarts.
 - **Agent runner** (`src/agent/`) drives Claude Code through `@anthropic-ai/claude-agent-sdk` and reduces its event stream to four event types (session, text, tool, result). Other coding CLIs can be added behind the same `AgentRunner` interface.
 - **Renderer** (`src/render/`) turns that stream into chat messages: throttled edits (≥1.5 s apart, respecting platform rate limits), automatic splitting near the 4000/4096-character caps that never cuts a code fence open, Slack mrkdwn and Telegram HTML conversion with a plain-text fallback.
 

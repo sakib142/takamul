@@ -14,11 +14,11 @@ export async function cmdStatus(): Promise<void> {
   try {
     status = await queryStatus();
   } catch {
-    console.error('daemon is not running (no status socket). Start it with "codemux start".');
+    console.error('daemon is not running (no status socket). Start it with "takamul start".');
     process.exit(1);
   }
 
-  console.log(`codemux daemon  pid ${status.pid}  up ${fmtDuration(status.uptimeMs)}`);
+  console.log(`takamul daemon  pid ${status.pid}  up ${fmtDuration(status.uptimeMs)}`);
   console.log(`platforms: ${status.platforms.join(', ') || 'none'}`);
   if (status.sessions.length === 0) {
     console.log('sessions: none');

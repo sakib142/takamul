@@ -25,7 +25,7 @@ export interface WebThread {
 export function defaultThreadsPath(): string {
   const xdg = process.env.XDG_STATE_HOME;
   const base = xdg && xdg.trim() !== '' ? xdg : join(homedir(), '.local', 'state');
-  return join(base, 'codemux', 'web-threads.json');
+  return join(base, 'takamul', 'web-threads.json');
 }
 
 /** Turn a first message into a short session name ("add exportCsv function…" → "add-exportcsv-function"). */

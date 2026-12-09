@@ -15,7 +15,7 @@ export function redact(text: string): string {
 }
 
 export const log = pino({
-  level: process.env.CODEMUX_LOG_LEVEL ?? 'info',
+  level: process.env.TAKAMUL_LOG_LEVEL ?? 'info',
   transport: process.stdout.isTTY
     ? { target: 'pino-pretty', options: { colorize: true, translateTime: 'HH:MM:ss' } }
     : undefined,

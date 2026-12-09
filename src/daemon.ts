@@ -179,7 +179,7 @@ export class Daemon {
           : { ok: false, error: `unknown schedule "${name}" (known: ${this.scheduler.names().join(', ')})` };
       },
     });
-    log.info({ platforms: [...this.connectors.keys()] }, 'codemux daemon ready');
+    log.info({ platforms: [...this.connectors.keys()] }, 'takamul daemon ready');
   }
 
   status(): DaemonStatus {

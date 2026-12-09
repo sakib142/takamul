@@ -46,6 +46,14 @@ interface Logger {
 
 const STOP_COMMANDS = new Set(['stop', '/stop']);
 
+/**
+ * A running turn silent for this long is treated as possibly stalled — long
+ * enough to clear normal model thinking and tool latency, short enough to
+ * notice a session wedged on a foreground process. Mirrors botmux's
+ * busy-stable-screen idea without a screen sampler.
+ */
+const STALL_AFTER_MS = 90_000;
+
 export interface SessionManagerExtras {
   /** Unix socket path exposed to sessions for `takamul send`. */
   socketPath?: string;
@@ -454,6 +462,9 @@ export class SessionManager {
         abort: abort.signal,
       });
       for await (const ev of events) {
+        // Every streamed event is a sign of life; lastActivity doubles as the
+        // "last output" clock the stall watchdog reads during a running turn.
+        session.lastActivity = Date.now();
         if (ev.type === 'session') {
           session.claudeSessionId = ev.sessionId;
           this.store.set(session.sessionKey, ev.sessionId, session.cwd);
@@ -573,19 +584,26 @@ export class SessionManager {
 
   snapshot(): SessionSnapshot[] {
     const now = Date.now();
-    return [...this.sessions.values()].map((s) => ({
-      threadKey: s.threadKey,
-      agent: s.agent,
-      cwd: s.cwd,
-      state: s.status === 'idle' ? 'idle' : s.status === 'waiting' ? 'waiting' : 'running',
-      claudeSessionId: s.claudeSessionId,
-      idleMs: now - s.lastActivity,
-      queuedMessages: s.queue.length,
-      awaitingReply: s.awaitingReply,
-      costUsd: s.costUsd,
-      turns: s.turns,
-      repoCwd: s.repoCwd,
-    }));
+    return [...this.sessions.values()].map((s) => {
+      const idleMs = now - s.lastActivity;
+      return {
+        threadKey: s.threadKey,
+        agent: s.agent,
+        cwd: s.cwd,
+        state: s.status === 'idle' ? 'idle' : s.status === 'waiting' ? 'waiting' : 'running',
+        claudeSessionId: s.claudeSessionId,
+        idleMs,
+        // A running turn that has produced no output for a while is probably
+        // blocked on a foreground command (e.g. a dev server); flag it so the
+        // queue backing up behind it is visible rather than silent.
+        stalled: s.status === 'running' && idleMs > STALL_AFTER_MS,
+        queuedMessages: s.queue.length,
+        awaitingReply: s.awaitingReply,
+        costUsd: s.costUsd,
+        turns: s.turns,
+        repoCwd: s.repoCwd,
+      };
+    });
   }
 
   stats(): RunStats {

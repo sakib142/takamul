@@ -293,6 +293,7 @@ export class WebConnector implements PlatformConnector {
           const live = byThread.get(key) ?? [];
           const last = t.entries[t.entries.length - 1];
           const running = live.some((s) => s.state === 'running');
+          const stalled = live.some((s) => s.stalled);
           const waiting = live.some(
             (s) => s.state === 'waiting' || s.queuedMessages > 0,
           );
@@ -308,6 +309,7 @@ export class WebConnector implements PlatformConnector {
             agents: [...new Set(live.map((s) => s.agent))],
             costUsd: live.reduce((a, s) => a + s.costUsd, 0),
             state: running ? 'running' : waiting ? 'waiting' : hold ? 'hold' : 'done',
+            stalled,
           };
         });
         res.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-store' });
@@ -500,7 +502,7 @@ export class WebConnector implements PlatformConnector {
   async edit(handle: MessageHandle, text: string): Promise<void> {
     const h = handle as WebHandle;
     this.store.edit(h.thread, h.id, text);
-    this.broadcast({ op: 'edit', thread: h.thread, id: h.id, html: text });
+    this.broadcast({ op: 'edit', thread: h.thread, id: h.id, role: 'bot', html: text });
   }
 
   format(markdown: string): string {

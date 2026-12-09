@@ -128,6 +128,8 @@ export const PAGE_HTML = `<!doctype html>
   .st-hold { color: var(--alert); background: var(--alert-dim); }
   .st-waiting { color: var(--muted); background: var(--panel-2); }
   .st-done { color: var(--muted); background: var(--panel-2); }
+  .st-stalled { color: var(--alert); background: var(--alert-dim); animation: stallpulse 1.6s ease-in-out infinite; }
+  @keyframes stallpulse { 0%,100% { opacity: 1; } 50% { opacity: .55; } }
   .tlm .t { color: var(--muted); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
   /* ---------- topbar + screens ---------- */
@@ -665,8 +667,8 @@ export const PAGE_HTML = `<!doctype html>
     else {
       h += '<div class="slist">';
       ov.threads.slice(0, 12).forEach(function (t) {
-        var pillCls = { running: 'st-running', hold: 'st-hold', waiting: 'st-waiting', done: 'st-done' }[t.state];
-        var pillTxt = { running: 'IN FLIGHT', hold: 'HOLD', waiting: 'ON PAD', done: 'SPLASHDOWN' }[t.state];
+        var pillCls = t.stalled ? 'st-stalled' : { running: 'st-running', hold: 'st-hold', waiting: 'st-waiting', done: 'st-done' }[t.state];
+        var pillTxt = t.stalled ? 'STALLED?' : { running: 'IN FLIGHT', hold: 'HOLD', waiting: 'ON PAD', done: 'SPLASHDOWN' }[t.state];
         h += '<div class="srow" data-open="' + esc(t.id) + '"><span class="nm">' + esc(t.name) + '</span>' +
           '<span class="minis">' + t.agents.map(function (a) { return '<span class="plate a' + agentIdx(a) + '">' + esc(a.slice(0, 3).toUpperCase()) + '</span>'; }).join('') + '</span>' +
           '<span class="last">' + esc(t.preview) + '</span>' +

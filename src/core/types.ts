@@ -121,6 +121,8 @@ export interface SessionSnapshot {
   state: 'running' | 'queued' | 'waiting' | 'idle';
   claudeSessionId?: string;
   idleMs: number;
+  /** A running turn has produced no output for a while — likely blocked (e.g. a dev server). */
+  stalled?: boolean;
   queuedMessages: number;
   /** A turn finished and no user message has arrived since ("needs you"). */
   awaitingReply: boolean;

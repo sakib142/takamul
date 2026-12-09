@@ -8,6 +8,12 @@ import {
   type SDKMessage,
 } from '@anthropic-ai/claude-agent-sdk';
 import type { AgentEvent, AgentRunner, AgentRunOptions } from '../core/types.js';
+import { listChildren, reapTree, SpawnMutex } from './proc-tree.js';
+
+/** Guards engine-PID attribution across turns that start concurrently. */
+const spawnMutex = new SpawnMutex();
+/** Give up holding the mutex if the engine never announces a session. */
+const CAPTURE_TIMEOUT_MS = 8000;
 
 /** Compact one-line summary of a tool invocation for chat activity lines. */
 export function summarizeToolUse(name: string, input: unknown): string {
@@ -45,9 +51,35 @@ export class ClaudeCodeRunner implements AgentRunner {
 
   async *run(opts: AgentRunOptions): AsyncIterable<AgentEvent> {
     const abortController = new AbortController();
-    const onAbort = () => abortController.abort();
+    // The engine PID, once attributed. On stop we tear down its whole subtree
+    // (the dev servers/watchers the agent spawned) BEFORE aborting the SDK, so
+    // nothing is left orphaned holding a port.
+    let enginePid: number | undefined;
+    const onAbort = () => {
+      void reapTree(enginePid).finally(() => abortController.abort());
+    };
     if (opts.abort.aborted) abortController.abort();
     else opts.abort.addEventListener('abort', onAbort, { once: true });
+
+    // Snapshot the daemon's children, then identify the one new child the
+    // engine spawns. Serialized so concurrent turns don't claim each other's.
+    const unlock = await spawnMutex.lock();
+    let captured = false;
+    const before = new Set(await listChildren(process.pid));
+    const releaseCapture = () => {
+      if (!captured) {
+        captured = true;
+        clearTimeout(captureTimer);
+        unlock();
+      }
+    };
+    const captureTimer = setTimeout(releaseCapture, CAPTURE_TIMEOUT_MS);
+    const captureEngine = async () => {
+      if (captured) return;
+      const after = await listChildren(process.pid);
+      enginePid = after.find((p) => !before.has(p));
+      releaseCapture();
+    };
 
     const options: Options = {
       cwd: opts.cwd,
@@ -80,6 +112,8 @@ export class ClaudeCodeRunner implements AgentRunner {
         const sessionId = (msg as { session_id?: string }).session_id;
         if (!sessionAnnounced && sessionId) {
           sessionAnnounced = true;
+          // The engine is spawned and talking by now — attribute its PID.
+          await captureEngine();
           yield { type: 'session', sessionId };
         }
 
@@ -152,6 +186,7 @@ export class ClaudeCodeRunner implements AgentRunner {
         error: aborted ? 'interrupted' : (err as Error).message,
       };
     } finally {
+      releaseCapture(); // no-op if already released; frees the mutex on any exit
       opts.abort.removeEventListener('abort', onAbort);
     }
   }

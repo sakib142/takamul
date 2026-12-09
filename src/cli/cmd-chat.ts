@@ -34,34 +34,113 @@ export function isFinal(e: { role: string; html: string }): boolean {
   return /(^|\n)[✓✗🛑⚠📁⏳] /u.test(stripHtml(e.html));
 }
 
+/** What the chat screen should do with one SSE frame. Exported for tests. */
+export function classifyEvent(
+  ev: Record<string, unknown>,
+  thread: string,
+  printed: ReadonlySet<number>,
+):
+  | { kind: 'user'; entry: Entry }
+  | { kind: 'final'; entry: Entry }
+  | { kind: 'partial'; entry: Entry }
+  | { kind: 'meta'; name?: string; archived?: boolean }
+  | { kind: 'ignore' } {
+  if (ev.thread !== thread) return { kind: 'ignore' };
+  if (ev.op === 'meta') {
+    return {
+      kind: 'meta',
+      name: typeof ev.name === 'string' ? ev.name : undefined,
+      archived: ev.archived === true ? true : undefined,
+    };
+  }
+  if (ev.op !== 'post' && ev.op !== 'edit') return { kind: 'ignore' };
+  const entry: Entry = {
+    id: ev.id as number,
+    // Edit frames predating the role field default to bot: only bot turns edit.
+    role: ev.role === 'user' ? 'user' : 'bot',
+    html: String(ev.html ?? ''),
+  };
+  if (printed.has(entry.id)) return { kind: 'ignore' };
+  if (entry.role === 'user') {
+    return ev.op === 'post' ? { kind: 'user', entry } : { kind: 'ignore' };
+  }
+  return isFinal(entry) ? { kind: 'final', entry } : { kind: 'partial', entry };
+}
+
+/** Terminal rows a text block occupies at the given width. Exported for tests. */
+export function blockRows(text: string, columns: number): number {
+  const width = Math.max(1, columns);
+  return text
+    .split('\n')
+    .reduce((rows, line) => rows + Math.max(1, Math.ceil(line.length / width)), 0);
+}
+
 function withToken(base: string, path: string, token?: string): string {
   const sep = path.includes('?') ? '&' : '?';
   return base + path + (token ? `${sep}token=${encodeURIComponent(token)}` : '');
 }
 
-/** Minimal SSE subscriber (Node's http; no external deps). */
-function subscribe(url: string, onEvent: (ev: Record<string, unknown>) => void): () => void {
-  const req = httpGet(url, (res) => {
-    let buf = '';
-    res.setEncoding('utf8');
-    res.on('data', (chunk: string) => {
-      buf += chunk;
-      let idx;
-      while ((idx = buf.indexOf('\n\n')) !== -1) {
-        const frame = buf.slice(0, idx);
-        buf = buf.slice(idx + 2);
-        const line = frame.split('\n').find((l) => l.startsWith('data: '));
-        if (!line) continue;
-        try {
-          onEvent(JSON.parse(line.slice(6)));
-        } catch {
-          /* ignore malformed frames */
-        }
+/**
+ * SSE subscriber that survives daemon restarts: on any drop it retries every
+ * second and reports state flips, so the caller can catch up from history
+ * (same self-heal the browser gets from EventSource + its onopen reload).
+ */
+function subscribe(
+  url: string,
+  onEvent: (ev: Record<string, unknown>) => void,
+  onState: (state: 'connected' | 'lost') => void,
+): () => void {
+  let stopped = false;
+  let destroy: (() => void) | null = null;
+  let everConnected = false;
+
+  const connect = (): void => {
+    if (stopped) return;
+    let retried = false;
+    const retry = (): void => {
+      if (stopped || retried) return;
+      retried = true;
+      if (everConnected) onState('lost');
+      everConnected = false;
+      setTimeout(connect, 1000);
+    };
+    const req = httpGet(url, (res) => {
+      if (res.statusCode !== 200) {
+        res.resume();
+        retry();
+        return;
       }
+      everConnected = true;
+      onState('connected');
+      let buf = '';
+      res.setEncoding('utf8');
+      res.on('data', (chunk: string) => {
+        buf += chunk;
+        let idx;
+        while ((idx = buf.indexOf('\n\n')) !== -1) {
+          const frame = buf.slice(0, idx);
+          buf = buf.slice(idx + 2);
+          const line = frame.split('\n').find((l) => l.startsWith('data: '));
+          if (!line) continue;
+          try {
+            onEvent(JSON.parse(line.slice(6)));
+          } catch {
+            /* ignore malformed frames */
+          }
+        }
+      });
+      res.on('end', retry);
+      res.on('close', retry);
     });
-  });
-  req.on('error', () => undefined);
-  return () => req.destroy();
+    req.on('error', retry);
+    destroy = () => req.destroy();
+  };
+
+  connect();
+  return () => {
+    stopped = true;
+    destroy?.();
+  };
 }
 
 export async function cmdChat(
@@ -116,44 +195,112 @@ export async function cmdChat(
     }
   }
 
-  const hist = await getJson<Entry[] | { entries: Entry[]; name?: string | null }>(
-    `/api/history?thread=${encodeURIComponent(thread)}`,
-  );
+  type HistoryShape = Entry[] | { entries: Entry[]; name?: string | null };
+  const fetchHistory = () => getJson<HistoryShape>(`/api/history?thread=${encodeURIComponent(thread)}`);
+
+  const hist = await fetchHistory();
   const history = Array.isArray(hist) ? hist : hist.entries;
-  const label = !Array.isArray(hist) && hist.name ? hist.name : thread;
+  let label = !Array.isArray(hist) && hist.name ? hist.name : thread;
   console.log(`— attached to #${label} (${history.length} messages) — /quit to leave —`);
   for (const e of history) console.log(entryToText(e));
 
   const rl = createInterface({ input: process.stdin, output: process.stdout, prompt: '> ' });
   const printed = new Set<number>();
   for (const e of history) printed.add(e.id);
-  let workingShown = false;
+  const isTty = process.stdout.isTTY === true;
+  let workingShown = false; // non-TTY placeholder state
+  let live: { id: number; rows: number } | null = null; // TTY in-progress block
+
+  const eraseLive = (): void => {
+    // The screen ends with [live block rows] + prompt line; wipe both.
+    process.stdout.write('\r\x1b[K');
+    if (live) process.stdout.write(`\x1b[${live.rows}A\x1b[0J`);
+    live = null;
+  };
 
   const show = (text: string) => {
-    process.stdout.write('\r\x1b[K'); // clear the prompt line
+    eraseLive();
     console.log(text);
     rl.prompt(true);
   };
 
-  const stop = subscribe(api('/api/events'), (ev) => {
-    if (ev.thread !== thread) return;
-    const e = { id: ev.id as number, role: ev.role as string, html: ev.html as string };
-    if (ev.op === 'post' && e.role === 'user' && !printed.has(e.id)) {
-      printed.add(e.id);
-      show(entryToText(e));
-      return;
-    }
-    if (e.role !== 'user' && !printed.has(e.id)) {
-      if (isFinal(e)) {
-        printed.add(e.id);
-        workingShown = false;
-        show(entryToText(e));
-      } else if (!workingShown) {
+  const renderPartial = (entry: Entry): void => {
+    if (!isTty) {
+      if (!workingShown) {
         workingShown = true;
         show('⋯ working');
       }
+      return;
     }
-  });
+    const text = entryToText(entry);
+    if (text === '') return;
+    eraseLive();
+    process.stdout.write(text + '\n');
+    // columns can be 0/undefined on odd PTYs — treat both as the 80-col default
+    live = { id: entry.id, rows: blockRows(text, process.stdout.columns || 80) };
+    rl.prompt(true);
+  };
+
+  // After a reconnect the SSE stream has a gap: re-fetch history (the browser's
+  // onopen does the same) and print whatever finished while we were away.
+  const catchUp = async (): Promise<void> => {
+    try {
+      const h = await fetchHistory();
+      const entries = Array.isArray(h) ? h : h.entries;
+      if (!Array.isArray(h) && h.name && h.name !== label) label = h.name;
+      for (const e of entries) {
+        if (!printed.has(e.id) && isFinal(e)) {
+          printed.add(e.id);
+          show(entryToText(e));
+        }
+      }
+      show(`— reconnected to #${label} —`);
+    } catch {
+      show('— reconnected (history unavailable) —');
+    }
+  };
+
+  let hadDrop = false;
+  const stop = subscribe(
+    api('/api/events'),
+    (ev) => {
+      const action = classifyEvent(ev, thread!, printed);
+      switch (action.kind) {
+        case 'user':
+          printed.add(action.entry.id);
+          show(entryToText(action.entry));
+          return;
+        case 'final':
+          printed.add(action.entry.id);
+          workingShown = false;
+          show(entryToText(action.entry));
+          return;
+        case 'partial':
+          renderPartial(action.entry);
+          return;
+        case 'meta':
+          if (action.name && action.name !== label) {
+            label = action.name;
+            show(`— renamed to #${label} —`);
+          }
+          if (action.archived) {
+            show('— thread closed from another surface (a new message reopens it) —');
+          }
+          return;
+        case 'ignore':
+          return;
+      }
+    },
+    (state) => {
+      if (state === 'lost') {
+        hadDrop = true;
+        show('— connection lost, retrying… —');
+      } else if (hadDrop) {
+        hadDrop = false;
+        void catchUp();
+      }
+    },
+  );
 
   rl.prompt();
   rl.on('line', (line) => {

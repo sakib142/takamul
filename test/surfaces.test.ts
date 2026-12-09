@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { ConfigError, loadConfig } from '../src/config/loader.js';
 import { isAuthorized } from '../src/connectors/web.js';
-import { entryToText, isFinal } from '../src/cli/cmd-chat.js';
+import { blockRows, classifyEvent, entryToText, isFinal } from '../src/cli/cmd-chat.js';
 
 function writeConfig(obj: unknown): string {
   const dir = mkdtempSync(join(tmpdir(), 'cmx-cfg-'));
@@ -67,5 +67,69 @@ describe('terminal rendering', () => {
     expect(isFinal({ role: 'bot', html: '<b>claude</b>\n\ndone\n\n✓ 5s' })).toBe(true);
     expect(isFinal({ role: 'bot', html: '<b>claude</b>\n\nfailed\n\n✗ interrupted' })).toBe(true);
     expect(isFinal({ role: 'user', html: 'anything' })).toBe(true);
+  });
+});
+
+describe('chat event classification', () => {
+  const none = new Set<number>();
+
+  it('ignores frames for other threads', () => {
+    expect(classifyEvent({ op: 'post', thread: 'other', id: 1 }, 't1', none)).toEqual({
+      kind: 'ignore',
+    });
+  });
+
+  it('classifies user posts, final bot entries, and streaming partials', () => {
+    expect(
+      classifyEvent({ op: 'post', thread: 't1', id: 1, role: 'user', html: 'hi' }, 't1', none).kind,
+    ).toBe('user');
+    expect(
+      classifyEvent(
+        { op: 'edit', thread: 't1', id: 2, role: 'bot', html: '<b>claude</b>\n\nok\n\n✓ 5s' },
+        't1',
+        none,
+      ).kind,
+    ).toBe('final');
+    expect(
+      classifyEvent(
+        { op: 'edit', thread: 't1', id: 2, role: 'bot', html: '<b>claude</b>\n\npartial ▍' },
+        't1',
+        none,
+      ).kind,
+    ).toBe('partial');
+  });
+
+  it('treats role-less edit frames as bot streaming (only bot turns edit)', () => {
+    expect(
+      classifyEvent({ op: 'edit', thread: 't1', id: 3, html: 'partial' }, 't1', none).kind,
+    ).toBe('partial');
+  });
+
+  it('never reprints an already-printed entry', () => {
+    const printed = new Set([5]);
+    expect(
+      classifyEvent({ op: 'post', thread: 't1', id: 5, role: 'user', html: 'hi' }, 't1', printed),
+    ).toEqual({ kind: 'ignore' });
+  });
+
+  it('surfaces meta renames and closes', () => {
+    expect(classifyEvent({ op: 'meta', thread: 't1', name: 'Dev Squad' }, 't1', none)).toEqual({
+      kind: 'meta',
+      name: 'Dev Squad',
+      archived: undefined,
+    });
+    expect(classifyEvent({ op: 'meta', thread: 't1', archived: true }, 't1', none)).toEqual({
+      kind: 'meta',
+      name: undefined,
+      archived: true,
+    });
+  });
+});
+
+describe('blockRows', () => {
+  it('counts one row per short line and extra rows for wrapped lines', () => {
+    expect(blockRows('a\nb\nc', 80)).toBe(3);
+    expect(blockRows('x'.repeat(100), 80)).toBe(2);
+    expect(blockRows('', 80)).toBe(1); // an empty text still occupies its line
   });
 });

@@ -93,6 +93,12 @@ A thread is one living session however you look at it — phone browser, desktop
 2. Get your numeric user id (for example from @userinfobot) and put it in the allowlist.
 3. DM the bot, or mention `@yourbot` in a group. In forum supergroups each topic gets its own independent session.
 
+The Slack and Telegram connectors are Takamul's own additions — the botmux
+project this tool takes inspiration from has no Telegram or Slack support (its
+platforms are Lark, DingTalk, and WeCom). Our connectors follow the same
+design its second platforms use: an outbound long-connection, no public
+webhook, and a reduced command set.
+
 ## Configuration
 
 `~/.config/takamul/config.json` (see `examples/config.example.json`):

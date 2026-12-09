@@ -9,6 +9,46 @@ import type {
   ThreadRef,
 } from '../core/types.js';
 import { htmlToPlain, toTelegramHtml } from '../render/markdown.js';
+import { log } from '../log.js';
+
+/** The raw facts about one inbound Telegram text message, backend-agnostic. */
+export interface TelegramInbound {
+  chatId: number;
+  chatType: string;
+  text: string;
+  fromId: number;
+  fromIsBot: boolean;
+  messageThreadId?: number;
+  replyToUsername?: string;
+}
+
+/**
+ * Pure routing core: decide whether a message is for us and how it maps to a
+ * thread. Mirrors the dm/mention/reply rules of the live handler; exported so
+ * the logic is testable without a Bot API connection.
+ */
+export function routeInbound(
+  m: TelegramInbound,
+  botUsername: string,
+): { kind: IncomingMessage['kind']; threadKey: string; topicId?: number; text: string } | null {
+  if (m.fromIsBot) return null;
+  const isPrivate = m.chatType === 'private';
+  const mentionTag = `@${botUsername}`;
+  const mentioned = m.text.includes(mentionTag);
+  const repliedToBot = m.replyToUsername === botUsername;
+
+  let kind: IncomingMessage['kind'];
+  if (isPrivate) kind = 'dm';
+  else if (mentioned) kind = 'mention';
+  else if (m.messageThreadId !== undefined || repliedToBot) kind = 'reply';
+  else return null; // plain group chatter without a mention is not for us
+
+  const threadKey =
+    !isPrivate && m.messageThreadId !== undefined
+      ? `telegram:${m.chatId}:topic:${m.messageThreadId}`
+      : `telegram:${m.chatId}`;
+  return { kind, threadKey, topicId: m.messageThreadId, text: m.text.replaceAll(mentionTag, '').trim() };
+}
 
 interface TelegramThreadRef extends ThreadRef {
   platform: 'telegram';
@@ -71,46 +111,52 @@ export class TelegramConnector implements PlatformConnector {
 
     this.bot.on('message:text', (ctx) => {
       const m = ctx.message;
-      if (!m.from || m.from.is_bot) return;
-
-      const isPrivate = ctx.chat.type === 'private';
-      const mentionTag = `@${this.botUsername}`;
-      const mentioned = m.text.includes(mentionTag);
-      const repliedToBot = m.reply_to_message?.from?.username === this.botUsername;
-
-      let kind: IncomingMessage['kind'];
-      if (isPrivate) kind = 'dm';
-      else if (mentioned) kind = 'mention';
-      else if (m.message_thread_id !== undefined || repliedToBot) kind = 'reply';
-      else return; // plain group chatter without a mention is not for us
-
-      const topicId = m.message_thread_id;
-      const threadKey = isPrivate
-        ? `telegram:${ctx.chat.id}`
-        : topicId !== undefined
-          ? `telegram:${ctx.chat.id}:topic:${topicId}`
-          : `telegram:${ctx.chat.id}`;
+      if (!m.from) return;
+      const routed = routeInbound(
+        {
+          chatId: ctx.chat.id,
+          chatType: ctx.chat.type,
+          text: m.text,
+          fromId: m.from.id,
+          fromIsBot: m.from.is_bot,
+          messageThreadId: m.message_thread_id,
+          replyToUsername: m.reply_to_message?.from?.username,
+        },
+        this.botUsername,
+      );
+      if (!routed) return;
       const ref: TelegramThreadRef = {
         platform: 'telegram',
         chatId: ctx.chat.id,
-        topicId,
+        topicId: routed.topicId,
       };
       handler({
         platform: 'telegram',
-        threadKey,
+        threadKey: routed.threadKey,
         threadRef: ref,
         userId: String(m.from.id),
         channelId: String(ctx.chat.id),
-        text: m.text.replaceAll(mentionTag, '').trim(),
-        kind,
+        text: routed.text,
+        kind: routed.kind,
       });
     });
 
-    // bot.start() long-polls until stopped; it resolves only on stop.
-    this.running = this.bot.start({
-      onStart: () => undefined,
+    // A throw inside a message handler must be visible, not fatal or silent.
+    this.bot.catch((err) => {
+      log.error({ err: err.error }, 'telegram handler error');
     });
-    this.running.catch(() => undefined);
+
+    // bot.start() long-polls until stopped; it resolves only on stop. Dropping
+    // pending updates keeps a restart from replaying prompts queued while the
+    // daemon was down. A long-poll death (revoked token, 409 from a second
+    // getUpdates consumer) must land in the log, not vanish.
+    this.running = this.bot.start({
+      drop_pending_updates: true,
+      onStart: () => log.info(`telegram connector up as @${this.botUsername}`),
+    });
+    this.running.catch((err: Error) => {
+      log.error({ err }, 'telegram long polling stopped unexpectedly');
+    });
   }
 
   async stop(): Promise<void> {

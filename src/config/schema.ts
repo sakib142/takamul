@@ -1,8 +1,12 @@
 import { z } from 'zod';
 
-/** A channel/chat mapping: which working directory the agent runs in. */
+/**
+ * A channel/chat mapping. `cwd` is optional: when omitted the chat is allowed
+ * but starts with no project, and the user picks one with `/projects` + `/cd`
+ * (the chat equivalent of the web project picker).
+ */
 export const channelConfigSchema = z.object({
-  cwd: z.string().min(1),
+  cwd: z.string().min(1).optional(),
 });
 
 export const slackConfigSchema = z.object({
@@ -17,8 +21,12 @@ export const slackConfigSchema = z.object({
 export const telegramConfigSchema = z.object({
   botToken: z.string().min(1),
   allowedUserIds: z.array(z.number()).default([]),
+  /** Static admin seed. Admins can /grant and /revoke at runtime; more admins can be paired in. */
+  adminUserIds: z.array(z.number()).default([]),
   /** Chat id (as string, may be negative for groups) -> mapping. "*" is an optional catch-all. */
   chats: z.record(z.string(), channelConfigSchema).default({}),
+  /** Rewrite localhost/loopback URLs in outbound messages so a dev host isn't leaked into chat. */
+  hideLocalAddresses: z.boolean().default(true),
 });
 
 /** A named agent ("teammate"): which runner drives it and an optional model override. */

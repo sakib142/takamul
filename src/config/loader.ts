@@ -113,12 +113,14 @@ export function loadConfig(path?: string): LoadedConfig {
 
   // Validate every mapped cwd upfront so misconfiguration fails at startup,
   // not on the first message.
+  // A chat may omit cwd (user picks a project in-chat); only validate the ones
+  // that set a default.
   const mappings: Array<[string, string]> = [];
   for (const [id, ch] of Object.entries(config.slack?.channels ?? {})) {
-    mappings.push([`slack.channels.${id}`, ch.cwd]);
+    if (ch.cwd) mappings.push([`slack.channels.${id}`, ch.cwd]);
   }
   for (const [id, ch] of Object.entries(config.telegram?.chats ?? {})) {
-    mappings.push([`telegram.chats.${id}`, ch.cwd]);
+    if (ch.cwd) mappings.push([`telegram.chats.${id}`, ch.cwd]);
   }
   if (config.web?.cwd) {
     mappings.push(['web.cwd', config.web.cwd]);

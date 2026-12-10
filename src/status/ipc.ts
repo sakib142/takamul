@@ -27,10 +27,21 @@ export interface TriggerRequest {
   name: string;
 }
 
-export type IpcRequest = StatusRequest | SendRequest | TriggerRequest;
+/** Arm a one-time Telegram pairing challenge; the daemon returns the code to display. */
+export interface PairRequest {
+  op: 'pair';
+}
+
+export type IpcRequest = StatusRequest | SendRequest | TriggerRequest | PairRequest;
 
 export interface SendResult {
   ok: boolean;
+  error?: string;
+}
+
+export interface PairResult {
+  ok: boolean;
+  code?: string;
   error?: string;
 }
 
@@ -38,6 +49,7 @@ export interface IpcHandlers {
   status: () => DaemonStatus;
   send: (req: SendRequest) => Promise<SendResult>;
   trigger?: (name: string) => SendResult;
+  pair?: () => PairResult;
 }
 
 /**
@@ -65,6 +77,8 @@ export function startIpcServer(
           else if (req.op === 'send') respond(await handlers.send(req));
           else if (req.op === 'trigger')
             respond(handlers.trigger?.(req.name) ?? { ok: false, error: 'not supported' });
+          else if (req.op === 'pair')
+            respond(handlers.pair?.() ?? { ok: false, error: 'not supported' });
           else respond({ ok: false, error: 'unknown op' });
         } catch (err) {
           respond({ ok: false, error: (err as Error).message });

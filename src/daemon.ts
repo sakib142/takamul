@@ -4,10 +4,14 @@ import type { Config } from './config/schema.js';
 import { ClaudeCodeRunner } from './agent/claude-code-runner.js';
 import { SlackConnector } from './connectors/slack.js';
 import { TelegramConnector } from './connectors/telegram.js';
-import { WebConnector } from './connectors/web.js';
+import { WebConnector, type ConnectorStatus, type PresenceEntry } from './connectors/web.js';
 import { log } from './log.js';
 import { defaultSocketPath, startIpcServer } from './status/ipc.js';
 import { checkAccess } from './core/acl.js';
+import { AccessStore } from './core/access-store.js';
+import { ActivityStore } from './core/activity-store.js';
+import { RecordingConnector } from './core/recording-connector.js';
+import { decideTelegramManagement } from './core/telegram-management.js';
 import { ExtraWorkdirs } from './core/extra-workdirs.js';
 import { ProjectIndex } from './core/projects.js';
 import { defaultWorktreeRoot } from './core/worktrees.js';
@@ -25,16 +29,31 @@ export class Daemon {
   private statusServer: Server | null = null;
   private startedAt = Date.now();
   private scheduler: Scheduler | null = null;
+  private access = new AccessStore();
+  /** Durable, platform-agnostic record of every bridge's activity. */
+  private activity = new ActivityStore();
 
   constructor(private readonly config: Config) {
     this.store = new SessionStore();
     const runner = new ClaudeCodeRunner();
 
+    // Non-web bridges are wrapped so everything they send is recorded in the
+    // shared activity store — that is what makes their work visible in the
+    // dashboard. The web connector records itself (it owns the SSE broadcast
+    // and uses the record id as its message handle), so it is not wrapped.
     if (config.slack) {
-      this.connectors.set('slack', new SlackConnector(config.slack));
+      this.connectors.set(
+        'slack',
+        new RecordingConnector(new SlackConnector(config.slack), this.activity, 'mrkdwn'),
+      );
     }
     if (config.telegram) {
-      this.connectors.set('telegram', new TelegramConnector(config.telegram));
+      this.connectors.set(
+        'telegram',
+        new RecordingConnector(new TelegramConnector(config.telegram), this.activity, 'html'),
+      );
+      // Config admins seed the runtime store so they can /grant from the start.
+      for (const id of config.telegram.adminUserIds) this.access.addAdmin(String(id));
     }
     if (config.agent.worktrees) {
       const root = config.agent.worktreeRoot ?? defaultWorktreeRoot();
@@ -66,7 +85,7 @@ export class Daemon {
             model: def.model,
           })),
           projectIndex,
-          undefined,
+          this.activity,
           config.agent.allowedWorkdirs,
           extras,
         ),
@@ -105,13 +124,13 @@ export class Daemon {
       (msg) => {
         // ACL ran before handle(), so this lookup cannot fail; recompute to
         // keep SessionManager free of config knowledge.
-        const decision = checkAccess(this.config, msg);
+        const decision = checkAccess(this.config, msg, this.access);
         if (!decision.allowed || !decision.cwd) {
           throw new Error(`cwd resolution failed for ${msg.threadKey}`);
         }
         return decision.cwd;
       },
-      { socketPath: defaultSocketPath(), cliPath: process.argv[1] ?? '' },
+      { socketPath: defaultSocketPath(), cliPath: process.argv[1] ?? '', activity: this.activity },
     );
 
     const web = this.connectors.get('web');
@@ -122,6 +141,8 @@ export class Daemon {
         sessions: () => this.manager.snapshot(),
         stats: () => this.manager.stats(),
         maxConcurrent: () => config.agent.maxConcurrentSessions,
+        connectors: () => this.connectorStatuses(),
+        presence: () => this.presence(),
       });
     }
   }
@@ -130,7 +151,24 @@ export class Daemon {
     await new ClaudeCodeRunner().preflight();
 
     const onMessage = (msg: IncomingMessage): void => {
-      const decision = checkAccess(this.config, msg);
+      // Telegram pairing + /grant + /revoke run BEFORE the ACL gate, so a
+      // not-yet-allowed user can still complete pairing by DMing the code.
+      if (msg.platform === 'telegram') {
+        const action = decideTelegramManagement(msg, this.access);
+        if (action.kind !== 'none') {
+          if (action.kind === 'paired') {
+            log.info({ userId: action.userId }, 'telegram admin paired');
+          }
+          const connector = this.connectors.get('telegram');
+          if (connector) {
+            void connector
+              .post(msg.threadRef, connector.format(action.reply))
+              .catch((err: Error) => log.warn({ err: err.message }, 'management reply failed'));
+          }
+          return;
+        }
+      }
+      const decision = checkAccess(this.config, msg, this.access);
       if (!decision.allowed) {
         log.debug({ threadKey: msg.threadKey, reason: decision.reason }, 'dropped message');
         return;
@@ -168,6 +206,12 @@ export class Daemon {
       }
     }
 
+    if (this.config.telegram && !this.access.hasAnyAdmin()) {
+      log.warn(
+        'telegram has no admin yet — run `takamul telegram pair` and DM the code to the bot to claim admin',
+      );
+    }
+
     this.manager.startIdleGc();
     this.statusServer = startIpcServer({
       status: () => this.status(),
@@ -178,8 +222,36 @@ export class Daemon {
           ? { ok: true }
           : { ok: false, error: `unknown schedule "${name}" (known: ${this.scheduler.names().join(', ')})` };
       },
+      pair: () => {
+        if (!this.config.telegram) return { ok: false, error: 'telegram is not configured' };
+        return { ok: true, code: this.access.arm() };
+      },
     });
     log.info({ platforms: [...this.connectors.keys()] }, 'takamul daemon ready');
+  }
+
+  /** Per-connector transport health for the overview/status surfaces. */
+  private connectorStatuses(): ConnectorStatus[] {
+    return [...this.connectors.entries()].map(([platform, c]) => {
+      const h = c.health?.();
+      return h
+        ? { platform, state: h.state, since: h.since, lastInboundAt: h.lastInboundAt, attempts: h.attempts, detail: h.detail }
+        : { platform, state: 'connected', since: this.startedAt };
+    });
+  }
+
+  /** Humans connected right now: web/terminal surfaces + recent chat users. */
+  private presence(): PresenceEntry[] {
+    const out: PresenceEntry[] = [];
+    const web = this.connectors.get('web');
+    if (web instanceof WebConnector) out.push(...web.webPresence());
+    const tg = this.connectors.get('telegram');
+    if (tg instanceof TelegramConnector) {
+      for (const u of tg.recentUsers()) {
+        out.push({ kind: 'telegram', name: u.name, since: u.lastSeen });
+      }
+    }
+    return out;
   }
 
   status(): DaemonStatus {
@@ -187,6 +259,7 @@ export class Daemon {
       pid: process.pid,
       uptimeMs: Date.now() - this.startedAt,
       platforms: [...this.connectors.keys()],
+      connectors: this.connectorStatuses(),
       sessions: this.manager.snapshot(),
     };
   }
@@ -196,6 +269,7 @@ export class Daemon {
     this.scheduler?.stop();
     await this.manager.shutdown();
     await Promise.allSettled([...this.connectors.values()].map((c) => c.stop()));
+    this.activity.flush();
     this.statusServer?.close();
   }
 }

@@ -62,6 +62,22 @@ program
     console.log(`schedule "${name}" fired`);
   });
 
+const telegram = program.command('telegram').description('Telegram connector management');
+telegram
+  .command('pair')
+  .description('arm a one-time pairing code; DM it to the bot to become an admin')
+  .action(async () => {
+    const { ipcRequest } = await import('../status/ipc.js');
+    const res = await ipcRequest<{ ok: boolean; code?: string; error?: string }>({ op: 'pair' });
+    if (!res.ok || !res.code) {
+      console.error(res.error ?? 'pairing failed (is the daemon running with telegram configured?)');
+      process.exit(1);
+    }
+    console.log('Send this to your bot in a direct message within 2 minutes:\n');
+    console.log('  ' + res.code + '\n');
+    console.log('The first direct message matching this code claims admin.');
+  });
+
 program
   .command('run', { hidden: true })
   .description('debug: run one agent turn without a chat platform')

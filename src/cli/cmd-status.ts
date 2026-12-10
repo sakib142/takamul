@@ -19,7 +19,16 @@ export async function cmdStatus(): Promise<void> {
   }
 
   console.log(`takamul daemon  pid ${status.pid}  up ${fmtDuration(status.uptimeMs)}`);
-  console.log(`platforms: ${status.platforms.join(', ') || 'none'}`);
+  if (status.connectors && status.connectors.length > 0) {
+    console.log('connectors:');
+    for (const c of status.connectors) {
+      const inbound = c.lastInboundAt ? `  last-msg:${fmtDuration(Date.now() - c.lastInboundAt)} ago` : '';
+      const detail = c.detail ? `  (${c.detail})` : '';
+      console.log(`  ${c.platform.padEnd(10)} ${c.state}${inbound}${detail}`);
+    }
+  } else {
+    console.log(`platforms: ${status.platforms.join(', ') || 'none'}`);
+  }
   if (status.sessions.length === 0) {
     console.log('sessions: none');
     return;

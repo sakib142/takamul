@@ -8,6 +8,12 @@
 /** Opaque per-platform payload a connector needs to address a thread. */
 export interface ThreadRef {
   platform: string;
+  /**
+   * Platform-qualified thread id ("web:ab12", "telegram:123:topic:4"). Carried
+   * on the ref so outbound messages can be recorded centrally, regardless of
+   * which bridge they go out on.
+   */
+  threadKey?: string;
   /** Platform-specific addressing data (channel id, thread ts, chat id, topic id...). */
   [key: string]: unknown;
 }
@@ -32,6 +38,8 @@ export interface IncomingMessage {
   threadRef: ThreadRef;
   platform: string;
   userId: string;
+  /** Human-readable sender name for attribution (e.g. Telegram name, web handle). */
+  authorName?: string;
   channelId: string;
   text: string;
   kind: MessageKind;
@@ -57,6 +65,26 @@ export interface PlatformLimits {
   minEditIntervalMs: number;
 }
 
+/** Liveness of a connector's transport, surfaced for health/observability. */
+export type ConnectorState =
+  | 'connecting'
+  | 'connected'
+  | 'reconnecting'
+  | 'disconnected'
+  | 'failed';
+
+export interface ConnectorHealth {
+  state: ConnectorState;
+  /** When the connector entered the current state (epoch ms). */
+  since: number;
+  /** Last real inbound event (not a synthetic ping); absent if none yet. */
+  lastInboundAt?: number;
+  /** Reconnect attempts since the last successful connect. */
+  attempts?: number;
+  /** Short human-readable reason, e.g. the 409 that forced a reconnect. */
+  detail?: string;
+}
+
 /**
  * The platform seam. Slack and Telegram implement this today; Teams later.
  * Connectors own their transport (Socket Mode WebSocket, long polling) and
@@ -71,6 +99,8 @@ export interface PlatformConnector {
   edit(handle: MessageHandle, text: string): Promise<void>;
   /** Convert CommonMark-ish agent output to this platform's dialect. */
   format(markdown: string): string;
+  /** Current transport liveness. Optional: connectors without one report connected. */
+  health?(): ConnectorHealth | undefined;
 }
 
 /** Normalized events emitted by an agent turn. */
@@ -143,5 +173,14 @@ export interface DaemonStatus {
   pid: number;
   uptimeMs: number;
   platforms: string[];
+  /** Per-connector transport health (empty for connectors without health()). */
+  connectors?: Array<{
+    platform: string;
+    state: string;
+    since: number;
+    lastInboundAt?: number;
+    attempts?: number;
+    detail?: string;
+  }>;
   sessions: SessionSnapshot[];
 }

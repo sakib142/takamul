@@ -3,6 +3,7 @@ import { resolveWorkdir } from '../config/loader.js';
 import { StreamRenderer } from '../render/stream-renderer.js';
 import { routeAgent } from './agents.js';
 import { ProjectIndex } from './projects.js';
+import type { ActivityStore } from './activity-store.js';
 import type { SessionStore } from './session-store.js';
 import { defaultWorktreeRoot, ensureWorktree } from './worktrees.js';
 import { expandHome } from '../config/loader.js';
@@ -59,6 +60,8 @@ export interface SessionManagerExtras {
   socketPath?: string;
   /** Absolute path of the running CLI entry, exposed as TAKAMUL_CLI. */
   cliPath?: string;
+  /** Durable turn ledger for the dashboard's activity feed. */
+  activity?: ActivityStore;
 }
 
 /** FIFO counting semaphore for the global concurrent-session cap. */
@@ -153,8 +156,20 @@ export class SessionManager {
       return;
     }
 
+    // Bare /cd, /repo, or /projects lists the choices — the chat equivalent of
+    // the web project picker.
+    if (/^\/(?:projects|cd|repo)\s*$/i.test(msg.text.trim())) {
+      this.postProjects(msg, connector);
+      return;
+    }
+
     if (rawText === '/help') {
       this.postHelp(msg, connector);
+      return;
+    }
+
+    if (rawText === '/status') {
+      this.postStatus(msg, connector);
       return;
     }
 
@@ -192,7 +207,7 @@ export class SessionManager {
             .post(
               msg.threadRef,
               connector.format(
-                '📁 No project selected for this session — pick one in the header, or send `/cd <project-name>` first.',
+                '📁 No project selected yet — send `/projects` to see the list, then `/cd <name>` to pick one (or pick it in the web header).',
               ),
             )
             .catch((err: Error) => this.log.warn({ err: err.message }, 'cwd notice failed'));
@@ -278,14 +293,60 @@ export class SessionManager {
     const help = [
       '🛟 In-thread commands:',
       '• `stop` — halt every agent in this thread (`<agent>: stop` halts just one)',
+      '• `/projects` — list projects you can work on (then `/cd <name>` to pick)',
       "• `/cd <path-or-project-name>` — switch this thread's working directory",
       '• `/repo <name>` — alias for `/cd`',
+      '• `/status` — show this thread and overall activity',
       '• `/help` — show this message',
       `Agents: ${this.agentNames.join(', ')}`,
     ].join('\n');
     void connector
       .post(msg.threadRef, connector.format(help))
       .catch((err: Error) => this.log.warn({ err: err.message }, 'help reply failed'));
+  }
+
+  private postProjects(msg: IncomingMessage, connector: PlatformConnector): void {
+    const projects = this.projects.list();
+    const here = this.threadSessions(msg.threadKey)[0]?.cwd ?? this.pendingCwd.get(msg.threadKey);
+    const lines = ['📁 Projects you can switch to:'];
+    if (projects.length === 0) {
+      lines.push('(none discovered — check the daemon\'s allowed folders)');
+    } else {
+      for (const p of projects.slice(0, 30)) {
+        lines.push(`• \`${p.name}\`${here && p.path === here ? '  ← current' : ''}`);
+      }
+    }
+    lines.push('Send `/cd <name>` to pick one.');
+    void connector
+      .post(msg.threadRef, connector.format(lines.join('\n')))
+      .catch((err: Error) => this.log.warn({ err: err.message }, 'projects reply failed'));
+  }
+
+  private postStatus(msg: IncomingMessage, connector: PlatformConnector): void {
+    const here = this.threadSessions(msg.threadKey);
+    const active = [...this.sessions.values()].filter((s) => s.status !== 'idle').length;
+    const lines =
+      here.length === 0
+        ? ['📊 No session in this thread yet.']
+        : [
+            '📊 This thread:',
+            ...here.map(
+              (s) =>
+                `• ${s.agent} — ${s.status}${s.queue.length ? ` (${s.queue.length} queued)` : ''}, ` +
+                `${s.turns} turn${s.turns === 1 ? '' : 's'}, $${s.costUsd.toFixed(2)}`,
+            ),
+          ];
+    lines.push(
+      `Overall: ${active} running · ${this.totalTurns} turns · $${this.totalSpend.toFixed(2)} since start`,
+    );
+    const health = [...this.connectors.entries()]
+      .map(([p, c]) => ({ p, h: c.health?.() }))
+      .filter((x) => x.h)
+      .map((x) => `${x.p}:${x.h!.state}`);
+    if (health.length > 0) lines.push(`Bridges: ${health.join(' · ')}`);
+    void connector
+      .post(msg.threadRef, connector.format(lines.join('\n')))
+      .catch((err: Error) => this.log.warn({ err: err.message }, 'status reply failed'));
   }
 
   /**
@@ -342,6 +403,16 @@ export class SessionManager {
       this.log.error({ agent: session.agent }, 'no runner for agent');
       return;
     }
+
+    // Durable record of this turn for the dashboard's activity feed: who asked
+    // for what, which tools ran, and how it ended. Cleared once settled so the
+    // abort path in `finally` does not double-settle it.
+    let turn = this.extras.activity?.startTurn({
+      threadKey: session.threadKey,
+      agent: session.agent,
+      author: msg.authorName ?? msg.userId,
+      prompt,
+    });
 
     session.status = 'waiting';
     await this.acquireAgentSlot(session.agent, def.maxConcurrent, () =>
@@ -469,12 +540,24 @@ export class SessionManager {
           session.claudeSessionId = ev.sessionId;
           this.store.set(session.sessionKey, ev.sessionId, session.cwd);
         }
+        if (ev.type === 'tool' && turn) {
+          this.extras.activity?.addTool(turn.id, ev.summary);
+        }
         if (ev.type === 'result') {
           session.turns += 1;
           session.costUsd += ev.costUsd ?? 0;
           session.awaitingReply = true;
           this.totalTurns += 1;
           this.totalSpend += ev.costUsd ?? 0;
+          if (turn) {
+            this.extras.activity?.finishTurn(turn.id, {
+              ok: ev.ok,
+              durationMs: ev.durationMs,
+              costUsd: ev.costUsd,
+              error: ev.error,
+            });
+            turn = undefined; // a turn settles once
+          }
         }
         await renderer.onEvent(ev);
       }
@@ -483,10 +566,17 @@ export class SessionManager {
         { err: (err as Error).message, sessionKey: session.sessionKey },
         'agent turn failed',
       );
+      if (turn) {
+        this.extras.activity?.finishTurn(turn.id, { ok: false, error: (err as Error).message });
+      }
       await renderer
         .interrupt(`✗ ${(err as Error).message}`)
         .catch(() => undefined);
     } finally {
+      // An aborted turn (stop) never produces a result event; settle it here.
+      if (turn) {
+        this.extras.activity?.finishTurn(turn.id, { ok: false, error: 'interrupted' });
+      }
       this.semaphore.release();
       this.releaseAgentSlot(session.agent);
       session.status = 'idle';

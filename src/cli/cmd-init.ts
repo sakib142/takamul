@@ -69,6 +69,9 @@ export async function cmdInit(opts: { config?: string }): Promise<void> {
     config.telegram = {
       botToken,
       allowedUserIds: userId ? [Number(userId)] : [],
+      // The first configured user is also an admin, so they can /grant others
+      // and run `takamul telegram pair` without editing the config again.
+      adminUserIds: userId ? [Number(userId)] : [],
       chats: { [chat || '*']: { cwd } },
     };
   }

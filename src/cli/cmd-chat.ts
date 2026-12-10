@@ -1,7 +1,17 @@
 import { get as httpGet } from 'node:http';
+import { userInfo } from 'node:os';
 import { createInterface } from 'node:readline';
 import { loadConfig } from '../config/loader.js';
-import { stripHtml } from '../connectors/web-threads.js';
+import { stripHtml } from '../core/text.js';
+
+/** This terminal's presence label — the OS username, so the console shows who it is. */
+const TERMINAL_NAME = (() => {
+  try {
+    return userInfo().username || 'terminal';
+  } catch {
+    return 'terminal';
+  }
+})();
 
 interface Entry {
   id: number;
@@ -261,8 +271,13 @@ export async function cmdChat(
   };
 
   let hadDrop = false;
+  // api() always yields a URL with a query string (?token= or ?), so append with &.
+  const eventsUrl =
+    api('/api/events') +
+    (api('/api/events').includes('?') ? '&' : '?') +
+    `surface=terminal&name=${encodeURIComponent(TERMINAL_NAME)}`;
   const stop = subscribe(
-    api('/api/events'),
+    eventsUrl,
     (ev) => {
       const action = classifyEvent(ev, thread!, printed);
       switch (action.kind) {
@@ -314,7 +329,7 @@ export async function cmdChat(
       fetch(api('/api/message'), {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ thread, text }),
+        body: JSON.stringify({ thread, text, name: TERMINAL_NAME }),
       }).catch((err: Error) => show(`✗ send failed: ${err.message}`));
     }
     rl.prompt();

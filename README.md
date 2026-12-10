@@ -90,14 +90,27 @@ A thread is one living session however you look at it — phone browser, desktop
 ### Telegram
 
 1. Create a bot with @BotFather and copy the token. For group use, also send `/setprivacy → Disable` so group messages reach the bot.
-2. Get your numeric user id (for example from @userinfobot) and put it in the allowlist.
+2. Get your numeric user id (for example from @userinfobot) and put it in the allowlist. The first user is usually also an admin (`adminUserIds`).
 3. DM the bot, or mention `@yourbot` in a group. In forum supergroups each topic gets its own independent session.
+
+**Access control.** A user reaches the bot only if they are in `allowedUserIds`,
+`adminUserIds`, or have been granted at runtime; everyone else is silently
+ignored. Admins manage access without editing the config:
+
+- `takamul telegram pair` — prints a one-time code. The first user to DM that
+  code to the bot (within two minutes) becomes an admin. Use this to claim the
+  bot when you started with no `adminUserIds`, or to add another admin. Admins
+  and grants persist across restarts.
+- `/grant <user id>` / `/revoke <user id>` — an admin adds or removes a user
+  (send in a DM to the bot). You cannot revoke an admin.
+- `/status` — show this thread's sessions and overall activity.
+- `/help`, `stop`, `/cd <project>`, `/repo <name>` also work, same as the console.
 
 The Slack and Telegram connectors are Takamul's own additions — the botmux
 project this tool takes inspiration from has no Telegram or Slack support (its
 platforms are Lark, DingTalk, and WeCom). Our connectors follow the same
 design its second platforms use: an outbound long-connection, no public
-webhook, and a reduced command set.
+webhook, a reduced command set, and an admin pairing + grant/revoke flow.
 
 ## Configuration
 

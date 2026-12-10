@@ -2,6 +2,8 @@ import { Bot, GrammyError } from 'grammy';
 import { autoRetry } from '@grammyjs/auto-retry';
 import type { TelegramConfig } from '../config/schema.js';
 import type {
+  ConnectorHealth,
+  ConnectorState,
   IncomingMessage,
   MessageHandle,
   PlatformConnector,
@@ -10,6 +12,14 @@ import type {
 } from '../core/types.js';
 import { htmlToPlain, toTelegramHtml } from '../render/markdown.js';
 import { log } from '../log.js';
+import { backoffDelay, classifyPollError, describeError } from './reconnect.js';
+
+/** A human who has messaged the bot — for the connected-users roster. */
+export interface TelegramUser {
+  id: string;
+  name: string;
+  lastSeen: number;
+}
 
 /** The raw facts about one inbound Telegram text message, backend-agnostic. */
 export interface TelegramInbound {
@@ -96,13 +106,53 @@ export class TelegramConnector implements PlatformConnector {
   private bot: Bot;
   private botUsername = '';
   private running: Promise<void> | null = null;
+  private stopped = false;
+  private readonly hideLocalAddresses: boolean;
+
+  // Transport health (surfaced via health()).
+  private state: ConnectorState = 'connecting';
+  private stateSince = Date.now();
+  private lastInboundAt: number | undefined;
+  private attempts = 0;
+  private detail: string | undefined;
+
+  /** Humans who have messaged the bot, for the connected-users roster. */
+  private readonly users = new Map<string, TelegramUser>();
 
   constructor(_config: TelegramConfig) {
     this.bot = new Bot(_config.botToken);
     this.bot.api.config.use(autoRetry({ maxRetryAttempts: 3, maxDelaySeconds: 30 }));
+    this.hideLocalAddresses = _config.hideLocalAddresses;
+  }
+
+  health(): ConnectorHealth {
+    return {
+      state: this.state,
+      since: this.stateSince,
+      lastInboundAt: this.lastInboundAt,
+      attempts: this.attempts,
+      detail: this.detail,
+    };
+  }
+
+  /** Users seen within `windowMs` (default 15 min), most recent first. */
+  recentUsers(windowMs = 15 * 60_000, now = Date.now()): TelegramUser[] {
+    return [...this.users.values()]
+      .filter((u) => now - u.lastSeen <= windowMs)
+      .sort((a, b) => b.lastSeen - a.lastSeen);
+  }
+
+  private setState(state: ConnectorState, detail?: string): void {
+    if (this.state !== state) {
+      this.state = state;
+      this.stateSince = Date.now();
+    }
+    this.detail = detail;
   }
 
   async start(handler: (msg: IncomingMessage) => void): Promise<void> {
+    // getMe both validates the token (a revoked token fails here, fatally) and
+    // gives us the @username needed for mention routing.
     const me = await this.bot.api.getMe();
     this.botUsername = me.username ?? '';
     if (!this.botUsername) {
@@ -112,6 +162,10 @@ export class TelegramConnector implements PlatformConnector {
     this.bot.on('message:text', (ctx) => {
       const m = ctx.message;
       if (!m.from) return;
+      this.lastInboundAt = Date.now();
+      const name = [m.from.first_name, m.from.last_name].filter(Boolean).join(' ')
+        || (m.from.username ? `@${m.from.username}` : String(m.from.id));
+      this.users.set(String(m.from.id), { id: String(m.from.id), name, lastSeen: Date.now() });
       const routed = routeInbound(
         {
           chatId: ctx.chat.id,
@@ -127,6 +181,7 @@ export class TelegramConnector implements PlatformConnector {
       if (!routed) return;
       const ref: TelegramThreadRef = {
         platform: 'telegram',
+        threadKey: routed.threadKey,
         chatId: ctx.chat.id,
         topicId: routed.topicId,
       };
@@ -135,6 +190,7 @@ export class TelegramConnector implements PlatformConnector {
         threadKey: routed.threadKey,
         threadRef: ref,
         userId: String(m.from.id),
+        authorName: name,
         channelId: String(ctx.chat.id),
         text: routed.text,
         kind: routed.kind,
@@ -146,22 +202,56 @@ export class TelegramConnector implements PlatformConnector {
       log.error({ err: err.error }, 'telegram handler error');
     });
 
-    // bot.start() long-polls until stopped; it resolves only on stop. Dropping
-    // pending updates keeps a restart from replaying prompts queued while the
-    // daemon was down. A long-poll death (revoked token, 409 from a second
-    // getUpdates consumer) must land in the log, not vanish.
-    this.running = this.bot.start({
-      drop_pending_updates: true,
-      onStart: () => log.info(`telegram connector up as @${this.botUsername}`),
-    });
-    this.running.catch((err: Error) => {
-      log.error({ err }, 'telegram long polling stopped unexpectedly');
-    });
+    // Supervised long polling: survive a transient drop (network, or a 409 from
+    // a second getUpdates consumer) by backing off and re-acquiring, instead of
+    // dying silently. Only a revoked token (401) is terminal.
+    this.running = this.pollLoop();
+  }
+
+  private async pollLoop(): Promise<void> {
+    while (!this.stopped) {
+      try {
+        this.setState(this.attempts === 0 ? 'connecting' : 'reconnecting');
+        await this.bot.start({
+          drop_pending_updates: true,
+          onStart: () => {
+            this.attempts = 0;
+            this.setState('connected');
+            log.info(`telegram connector up as @${this.botUsername}`);
+          },
+        });
+        // bot.start() resolves only after a clean stop().
+        this.setState('disconnected');
+        return;
+      } catch (err) {
+        if (this.stopped) return;
+        try {
+          await this.bot.stop();
+        } catch {
+          /* already stopped */
+        }
+        if (classifyPollError(err) === 'terminal') {
+          this.setState('failed', describeError(err));
+          log.error({ err: describeError(err) }, 'telegram polling failed (terminal) — not retrying');
+          return;
+        }
+        this.attempts += 1;
+        const delay = backoffDelay(this.attempts);
+        this.setState('reconnecting', describeError(err));
+        log.warn(
+          { attempt: this.attempts, delayMs: delay, reason: describeError(err) },
+          'telegram polling dropped — reconnecting',
+        );
+        await new Promise((r) => setTimeout(r, delay));
+      }
+    }
   }
 
   async stop(): Promise<void> {
-    await this.bot.stop();
+    this.stopped = true;
+    await this.bot.stop().catch(() => undefined);
     await this.running?.catch(() => undefined);
+    this.setState('disconnected');
   }
 
   async post(ref: ThreadRef, text: string): Promise<MessageHandle> {
@@ -213,6 +303,16 @@ export class TelegramConnector implements PlatformConnector {
   }
 
   format(markdown: string): string {
-    return toTelegramHtml(markdown);
+    const text = this.hideLocalAddresses ? hideLocalUrls(markdown) : markdown;
+    return toTelegramHtml(text);
   }
+}
+
+/** URLs whose host is a loopback/any address — a dev server the agent mentioned. */
+const LOCAL_URL_RE =
+  /\bhttps?:\/\/(?:localhost|127(?:\.\d{1,3}){3}|0\.0\.0\.0|\[::1\]|\[::\])(?::\d+)?(?:\/\S*)?/gi;
+
+/** Replace localhost/loopback URLs so a dev host isn't leaked into a chat. */
+export function hideLocalUrls(text: string): string {
+  return text.replace(LOCAL_URL_RE, '[local link hidden]');
 }

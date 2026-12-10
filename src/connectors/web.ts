@@ -18,7 +18,8 @@ import { toTelegramHtml } from '../render/markdown.js';
 import { resolveWorkdir } from '../config/loader.js';
 import type { ExtraWorkdirs } from '../core/extra-workdirs.js';
 import type { ProjectIndex } from '../core/projects.js';
-import { stripHtml, WebThreadStore } from './web-threads.js';
+import { ActivityStore, platformOf } from '../core/activity-store.js';
+import { stripHtml } from '../core/text.js';
 import { PAGE_HTML } from './web-page.js';
 
 const SKIP_BROWSE = new Set(['node_modules', 'Library', 'Applications']);
@@ -60,6 +61,22 @@ export function listFolders(dir: string): Array<{ name: string; path: string; is
   return out;
 }
 
+/**
+ * One-line preview of a transcript entry. Tool telemetry lines are dropped so
+ * the row shows what the agent actually said rather than the last shell command
+ * it happened to run.
+ */
+export function previewOf(text: string): string {
+  const plain = stripHtml(text);
+  const body = plain
+    .split('\n')
+    .filter((l) => l.trim() !== '' && !l.trimStart().startsWith('\u2699'))
+    .join(' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+  return (body || plain.replace(/\s+/g, ' ').trim()).slice(0, 120);
+}
+
 interface WebThreadRef extends ThreadRef {
   platform: 'web';
   thread: string;
@@ -77,6 +94,23 @@ export interface AgentInfo {
   model?: string;
 }
 
+/** One connector's health for the overview/health panel. */
+export interface ConnectorStatus {
+  platform: string;
+  state: string;
+  since: number;
+  lastInboundAt?: number;
+  attempts?: number;
+  detail?: string;
+}
+
+/** A human currently connected to the daemon (web/terminal surface or chat user). */
+export interface PresenceEntry {
+  kind: 'web' | 'terminal' | 'telegram' | 'slack';
+  name: string;
+  since: number;
+}
+
 /** Injected by the daemon after the SessionManager exists. */
 export interface OverviewProvider {
   uptimeMs(): number;
@@ -84,12 +118,16 @@ export interface OverviewProvider {
   sessions(): SessionSnapshot[];
   stats(): RunStats;
   maxConcurrent(): number;
+  /** Per-connector transport health. */
+  connectors(): ConnectorStatus[];
+  /** Humans connected right now (web/terminal surfaces + recent chat users). */
+  presence(): PresenceEntry[];
 }
 
 /**
  * Local console connector: serves the Mission Console SPA on 127.0.0.1 and
  * streams post/edit events to it over SSE. Threads and transcripts persist
- * in a WebThreadStore so the Flight Log survives restarts.
+ * in the shared ActivityStore so the Flight Log survives restarts.
  */
 export class WebConnector implements PlatformConnector {
   readonly platform = 'web';
@@ -100,9 +138,12 @@ export class WebConnector implements PlatformConnector {
 
   private server: Server | null = null;
   private clients = new Set<ServerResponse>();
+  /** Per-SSE-client surface identity for the presence roster. */
+  private clientInfo = new Map<ServerResponse, { kind: 'web' | 'terminal'; name: string; since: number }>();
+  private pingTimer: ReturnType<typeof setInterval> | null = null;
   private overview: OverviewProvider | null = null;
   private handler: ((msg: ChatMessage) => void) | null = null;
-  /** Thread -> when the user last opened it; a finished turn only "holds" until seen. */
+  /** threadKey -> when the user last opened it; a finished turn only "holds" until seen. */
   private acked = new Map<string, number>();
 
   private nativePickInFlight = false;
@@ -111,7 +152,7 @@ export class WebConnector implements PlatformConnector {
     private readonly config: WebConfig,
     private readonly agents: AgentInfo[] = [],
     private readonly projects?: ProjectIndex,
-    private readonly store: WebThreadStore = new WebThreadStore(),
+    private readonly store: ActivityStore = new ActivityStore(),
     /** Live allowlist array shared with ACL/discovery; grants are pushed into it. */
     private readonly roots: string[] = [],
     private readonly extras?: ExtraWorkdirs,
@@ -131,12 +172,14 @@ export class WebConnector implements PlatformConnector {
     const entry = {
       id: this.store.allocateEntryId(),
       role: 'user' as const,
-      html: toTelegramHtml(text),
+      text: toTelegramHtml(text),
+      dialect: 'html' as const,
       ts: Date.now(),
+      author: 'scheduler',
     };
-    this.store.append(thread, entry);
-    this.broadcast({ op: 'post', thread, ...entry });
-    const ref: WebThreadRef = { platform: 'web', thread };
+    this.store.append(`web:${thread}`, entry);
+    this.broadcast({ op: 'post', thread, ...entry, html: entry.text });
+    const ref: WebThreadRef = { platform: 'web', threadKey: `web:${thread}`, thread };
     this.handler({
       platform: 'web',
       threadKey: `web:${thread}`,
@@ -175,7 +218,18 @@ export class WebConnector implements PlatformConnector {
         });
         res.write(':connected\n\n');
         this.clients.add(res);
-        req.on('close', () => this.clients.delete(res));
+        // Identify the surface for the presence roster: the terminal client
+        // passes ?surface=terminal; browsers pass their chosen ?name=.
+        const surface = url.searchParams.get('surface') === 'terminal' ? 'terminal' : 'web';
+        const name = (url.searchParams.get('name') ?? '').slice(0, 40).trim()
+          || (surface === 'terminal' ? 'terminal' : 'web');
+        this.clientInfo.set(res, { kind: surface, name, since: Date.now() });
+        this.broadcastPresence();
+        req.on('close', () => {
+          this.clients.delete(res);
+          this.clientInfo.delete(res);
+          this.broadcastPresence();
+        });
         return;
       }
 
@@ -288,26 +342,41 @@ export class WebConnector implements PlatformConnector {
           list.push(s);
           byThread.set(s.threadKey, list);
         }
+        // Rows are a projection over the platform-agnostic activity store
+        // joined with live session state by threadKey — so Telegram and Slack
+        // conversations appear here exactly like web ones.
         const threads = this.store.listActive().map((t) => {
-          const key = `web:${t.id}`;
-          const live = byThread.get(key) ?? [];
+          const live = byThread.get(t.threadKey) ?? [];
           const last = t.entries[t.entries.length - 1];
+          const lastUser = [...t.entries].reverse().find((e) => e.role === 'user');
           const running = live.some((s) => s.state === 'running');
           const stalled = live.some((s) => s.stalled);
           const waiting = live.some(
             (s) => s.state === 'waiting' || s.queuedMessages > 0,
           );
-          const unseen = t.lastActivity > (this.acked.get(t.id) ?? 0);
+          const localId = t.threadKey.slice(t.platform.length + 1);
+          const unseen = t.lastActivity > (this.acked.get(t.threadKey) ?? 0);
+          // "HOLD" means the agent answered and nobody has seen it yet — which
+          // is only true where the console is the delivery surface. A Telegram
+          // or Slack reply was already delivered to the human in their own app,
+          // so it must not sit here demanding attention.
           const hold =
+            t.platform === 'web' &&
             !running && !waiting && unseen && live.some((s) => s.awaitingReply);
           return {
-            id: t.id,
-            name: t.name,
+            // `id` stays the per-platform local id so existing web routes work;
+            // `threadKey` is the canonical cross-platform identity.
+            id: t.platform === 'web' ? localId : t.threadKey,
+            threadKey: t.threadKey,
+            platform: t.platform,
+            name: t.title,
             createdAt: t.createdAt,
             lastActivity: t.lastActivity,
-            preview: last ? stripHtml(last.html).slice(0, 120) : '',
+            preview: last ? previewOf(last.text) : '',
+            lastAuthor: lastUser?.author ?? null,
             agents: [...new Set(live.map((s) => s.agent))],
             costUsd: live.reduce((a, s) => a + s.costUsd, 0),
+            turns: live.reduce((a, s) => a + s.turns, 0),
             state: running ? 'running' : waiting ? 'waiting' : hold ? 'hold' : 'done',
             stalled,
           };
@@ -320,6 +389,8 @@ export class WebConnector implements PlatformConnector {
             maxConcurrent: this.overview?.maxConcurrent() ?? 0,
             stats: this.overview?.stats() ?? { spendUsd: 0, turnsCompleted: 0 },
             agents: this.agents,
+            connectors: this.overview?.connectors() ?? [],
+            presence: this.overview?.presence() ?? [],
             sessions,
             threads,
           }),
@@ -327,15 +398,34 @@ export class WebConnector implements PlatformConnector {
         return;
       }
 
+      if (req.method === 'GET' && url.pathname === '/api/activity') {
+        const thread = url.searchParams.get('thread') ?? undefined;
+        const limit = Math.min(200, Number(url.searchParams.get('limit')) || 50);
+        res.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-store' });
+        res.end(JSON.stringify({ turns: this.store.recentTurns(limit, thread) }));
+        return;
+      }
+
       if (req.method === 'GET' && url.pathname === '/api/history') {
-        const thread = url.searchParams.get('thread') ?? 'default';
-        this.acked.set(thread, Date.now()); // opening a thread acknowledges it
-        const t = this.store.get(thread);
+        // Accepts a bare web thread id (what the SPA sends) or any platform's
+        // threadKey, so a Telegram or Slack transcript is readable here too.
+        const raw = url.searchParams.get('thread') ?? 'default';
+        const threadKey = raw.includes(':') ? raw : `web:${raw}`;
+        this.acked.set(threadKey, Date.now()); // opening a thread acknowledges it
+        const t = this.store.get(threadKey);
         res.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-store' });
         res.end(
           JSON.stringify({
-            entries: t?.entries ?? [],
-            name: t?.name ?? null,
+            // `html` is kept as the wire name the SPA and terminal client read.
+            entries: (t?.entries ?? []).map((e) => ({
+              id: e.id,
+              role: e.role,
+              html: e.text,
+              ts: e.ts,
+              author: e.author,
+            })),
+            name: t?.title ?? null,
+            platform: t?.platform ?? platformOf(threadKey),
             archived: t?.archived ?? false,
           }),
         );
@@ -353,11 +443,11 @@ export class WebConnector implements PlatformConnector {
             res.writeHead(400).end('bad json');
             return;
           }
-          if (!parsed.thread || !this.store.rename(parsed.thread, parsed.name ?? '')) {
+          if (!parsed.thread || !this.store.rename(`web:${parsed.thread}`, parsed.name ?? '')) {
             res.writeHead(400).end('unknown thread or empty name');
             return;
           }
-          const name = this.store.get(parsed.thread)?.name ?? '';
+          const name = this.store.get(`web:${parsed.thread}`)?.title ?? '';
           this.broadcast({ op: 'meta', thread: parsed.thread, name });
           res.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-store' });
           res.end(JSON.stringify({ ok: true, name }));
@@ -376,13 +466,13 @@ export class WebConnector implements PlatformConnector {
             res.writeHead(400).end('bad json');
             return;
           }
-          if (!parsed.thread || !this.store.setArchived(parsed.thread, true)) {
+          if (!parsed.thread || !this.store.setArchived(`web:${parsed.thread}`, true)) {
             res.writeHead(400).end('unknown thread');
             return;
           }
           // Nothing keeps running in a closed thread: route a bare "stop"
           // through the normal path (halts every agent in the thread).
-          const ref: WebThreadRef = { platform: 'web', thread: parsed.thread };
+          const ref: WebThreadRef = { platform: 'web', threadKey: `web:${parsed.thread}`, thread: parsed.thread };
           this.handler?.({
             platform: 'web',
             threadKey: `web:${parsed.thread}`,
@@ -409,6 +499,7 @@ export class WebConnector implements PlatformConnector {
             agent?: string;
             project?: string;
             projectPath?: string;
+            name?: string;
           };
           try {
             parsed = JSON.parse(body);
@@ -416,7 +507,24 @@ export class WebConnector implements PlatformConnector {
             res.writeHead(400).end('bad json');
             return;
           }
-          const thread = (parsed.thread ?? 'default').replace(/[^a-zA-Z0-9_-]/g, '');
+          // A chat-platform thread ("telegram:123") must not be sanitised into
+          // a lookalike web id — that silently created a phantom web thread
+          // instead of replying where the conversation actually lives.
+          const rawThread = parsed.thread ?? 'default';
+          if (rawThread.includes(':') && !rawThread.startsWith('web:')) {
+            res.writeHead(409, { 'content-type': 'application/json', 'cache-control': 'no-store' });
+            res.end(
+              JSON.stringify({
+                error: 'read-only here',
+                detail:
+                  'This session belongs to ' +
+                  rawThread.split(':', 1)[0] +
+                  '. Reply from that app — the console shows the transcript but cannot post into it yet.',
+              }),
+            );
+            return;
+          }
+          const thread = rawThread.replace(/^web:/, '').replace(/[^a-zA-Z0-9_-]/g, '');
           const text = (parsed.text ?? '').trim();
           if (!text) {
             res.writeHead(400).end('empty message');
@@ -442,21 +550,25 @@ export class WebConnector implements PlatformConnector {
             cwd = r.path;
           }
 
+          const author = (parsed.name ?? '').slice(0, 40).replace(/[<>]/g, '').trim() || 'web';
           const entry = {
             id: this.store.allocateEntryId(),
             role: 'user' as const,
-            html: toTelegramHtml(text),
+            text: toTelegramHtml(text),
+            dialect: 'html' as const,
             ts: Date.now(),
+            author,
           };
-          this.store.append(thread, entry);
-          this.broadcast({ op: 'post', thread, ...entry });
+          this.store.append(`web:${thread}`, entry);
+          this.broadcast({ op: 'post', thread, ...entry, html: entry.text });
 
-          const ref: WebThreadRef = { platform: 'web', thread };
+          const ref: WebThreadRef = { platform: 'web', threadKey: `web:${thread}`, thread };
           handler({
             platform: 'web',
             threadKey: `web:${thread}`,
             threadRef: ref,
-            userId: 'local',
+            userId: `web:${author}`,
+            authorName: author,
             channelId: 'web',
             text,
             kind: 'dm',
@@ -476,11 +588,14 @@ export class WebConnector implements PlatformConnector {
       this.server!.once('error', reject);
       this.server!.listen(this.config.port, this.config.host, resolve);
     });
+    this.startKeepalive();
   }
 
   async stop(): Promise<void> {
+    if (this.pingTimer) clearInterval(this.pingTimer);
     for (const c of this.clients) c.end();
     this.clients.clear();
+    this.clientInfo.clear();
     this.store.flush();
     await new Promise<void>((resolve) => this.server?.close(() => resolve()));
   }
@@ -490,18 +605,19 @@ export class WebConnector implements PlatformConnector {
     const entry = {
       id: this.store.allocateEntryId(),
       role: 'bot' as const,
-      html: text,
+      text,
+      dialect: 'html' as const,
       ts: Date.now(),
     };
-    this.store.append(r.thread, entry);
-    this.broadcast({ op: 'post', thread: r.thread, ...entry });
+    this.store.append(`web:${r.thread}`, entry);
+    this.broadcast({ op: 'post', thread: r.thread, ...entry, html: entry.text });
     const handle: WebHandle = { platform: 'web', id: entry.id, thread: r.thread };
     return handle;
   }
 
   async edit(handle: MessageHandle, text: string): Promise<void> {
     const h = handle as WebHandle;
-    this.store.edit(h.thread, h.id, text);
+    this.store.edit(`web:${h.thread}`, h.id, text);
     this.broadcast({ op: 'edit', thread: h.thread, id: h.id, role: 'bot', html: text });
   }
 
@@ -514,5 +630,30 @@ export class WebConnector implements PlatformConnector {
   private broadcast(payload: Record<string, unknown>): void {
     const frame = `data: ${JSON.stringify(payload)}\n\n`;
     for (const c of this.clients) c.write(frame);
+  }
+
+  /** Web/terminal surfaces connected right now. */
+  webPresence(): PresenceEntry[] {
+    return [...this.clientInfo.values()].map((c) => ({
+      kind: c.kind,
+      name: c.name,
+      since: c.since,
+    }));
+  }
+
+  /** Push the current presence roster to every client (connect/disconnect edge). */
+  private broadcastPresence(): void {
+    this.broadcast({ op: 'presence', surfaces: this.webPresence() });
+  }
+
+  /**
+   * SSE keepalive: a comment frame every 20s so a dead stream surfaces promptly
+   * (the browser's onerror fires) rather than looking like a quiet connection.
+   */
+  private startKeepalive(): void {
+    this.pingTimer = setInterval(() => {
+      for (const c of this.clients) c.write(`:ping ${Date.now()}\n\n`);
+    }, 20_000);
+    this.pingTimer.unref?.();
   }
 }

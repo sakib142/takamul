@@ -64,7 +64,7 @@ export const PAGE_HTML = `<!doctype html>
   .lamp.ok { background: var(--ok); box-shadow: 0 0 7px var(--ok); }
   .lamp.busy { background: var(--accent); box-shadow: 0 0 8px var(--accent); animation: pulse 2s ease-in-out infinite; }
   @keyframes pulse { 50% { opacity: .55; } }
-  @media (prefers-reduced-motion: reduce) { .lamp.busy, .cursor { animation: none !important; } }
+  @media (prefers-reduced-motion: reduce) { .lamp.busy, .cursor, .st-stalled, .spark .pt { animation: none !important; } }
 
   /* ---------- mission strip ---------- */
   .mstrip {
@@ -131,6 +131,60 @@ export const PAGE_HTML = `<!doctype html>
   .st-stalled { color: var(--alert); background: var(--alert-dim); animation: stallpulse 1.6s ease-in-out infinite; }
   @keyframes stallpulse { 0%,100% { opacity: 1; } 50% { opacity: .55; } }
   .tlm .t { color: var(--muted); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .bgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(262px, 310px)); gap: 10px; justify-content: start; }
+  .btile { display: flex; flex-direction: column; gap: 7px; text-align: left; width: 100%; font: inherit; color: var(--text);
+    background: var(--ground); border: 1px solid var(--bezel); border-left: 3px solid var(--bezel); border-radius: 10px; padding: 11px 13px; cursor: pointer; }
+  .btile:hover { border-color: var(--bezel-lit); }
+  .btile.open { border-left-color: var(--accent); background: var(--panel-2); }
+  .btile.down { border-left-color: var(--alert); }
+  .bt-head { display: flex; align-items: center; gap: 8px; }
+  .bt-name { font: 700 12px var(--display); letter-spacing: .08em; }
+  .bt-state { margin-left: auto; font: 700 8.5px var(--display); letter-spacing: .12em; color: var(--muted); }
+  .bt-state.bad { color: var(--alert); }
+  .bt-mid { display: flex; align-items: flex-end; gap: 12px; }
+  .bt-fig { display: flex; flex-direction: column; flex: none; }
+  .bt-v { font: 700 26px var(--display); line-height: 1; }
+  .bt-k { font: 600 8.5px var(--display); letter-spacing: .14em; color: var(--faint); margin-top: 3px; }
+  .bt-spark { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+  .spark { width: 100%; max-width: 150px; height: 30px; display: block; margin-left: auto; }
+  .spark .sbase { stroke: var(--bezel); stroke-width: 1; }
+  .spark .sarea { fill: var(--accent); fill-opacity: .12; }
+  .spark .sline { fill: none; stroke: var(--accent); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+  .spark .pt { fill: var(--accent); }
+  .spark .pt { stroke: var(--ground); stroke-width: 2; }
+  .btile.open .spark .pt { stroke: var(--panel-2); }
+  .bt-sub { font: 9.5px var(--mono); color: var(--faint); text-align: right; }
+  .bt-meta { font: 11px var(--mono); color: var(--muted); display: flex; flex-wrap: wrap; gap: 5px; align-items: center; }
+  .bt-meta.warn { color: var(--alert); }
+  .bt-meta .who { background: var(--panel-3); border-radius: 4px; padding: 1px 6px; font-size: 10px; }
+  .bt-meta .none { color: var(--faint); }
+  .bt-more { font: 600 9px var(--display); letter-spacing: .12em; color: var(--accent); margin-top: 1px; }
+  .abar { flex: 0 0 56px; height: 3px; background: var(--panel-2); border-radius: 2px; overflow: hidden; }
+  .abar span { display: block; height: 100%; background: var(--accent); border-radius: 2px; }
+  @media (max-width: 760px) { .bgrid { grid-template-columns: 1fr; } }
+  .cards { display: flex; flex-wrap: wrap; gap: 10px; margin-bottom: 6px; }
+  .bcard { flex: 1 1 220px; min-width: 200px; background: var(--panel); border: 1px solid var(--bezel); border-radius: 10px; padding: 10px 12px; }
+  .bhead { display: flex; align-items: center; gap: 8px; }
+  .bname { font: 700 12px var(--display); letter-spacing: .06em; text-transform: uppercase; }
+  .bstate { margin-left: auto; font: 700 8.5px var(--display); letter-spacing: .1em; color: var(--muted); }
+  .bmeta { font: 11px var(--mono); color: var(--muted); margin-top: 4px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .bmeta.warn { color: var(--alert); }
+  .gstrip { display: flex; align-items: center; gap: 8px; margin: 12px 0 4px; }
+  .gcount { font: 11px var(--mono); color: var(--muted); }
+  .ptag { font: 700 8.5px var(--display); letter-spacing: .1em; color: var(--accent); background: var(--accent-dim); border-radius: 4px; padding: 2px 6px; flex: none; }
+  .srow .by { font: 10px var(--mono); color: var(--muted); }
+  .arow { display: flex; align-items: center; gap: 8px; padding: 6px 0; border-bottom: 1px solid var(--panel-2); font: 11px var(--mono); min-width: 0; }
+  .arow:last-child { border-bottom: 0; }
+  .arow .ok { color: var(--ok); }
+  .arow .bad { color: var(--alert); }
+  .arow .run { color: var(--accent); }
+  .arow .apr { color: var(--text); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 1 1 auto; }
+  .arow .ameta { color: var(--muted); white-space: nowrap; flex: none; }
+  .prow { display: flex; align-items: center; gap: 8px; padding: 4px 0; font: 11px var(--mono); min-width: 0; }
+  .prow .ptag { font: 700 8.5px var(--display); letter-spacing: .08em; color: var(--muted); background: var(--panel-2); border-radius: 4px; padding: 1.5px 5px; flex: none; }
+  .prow .pnm { color: var(--text); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .prow .pst { margin-left: auto; color: var(--muted); white-space: nowrap; }
+  .prow .lamp { flex: none; }
 
   /* ---------- topbar + screens ---------- */
   .topbar { display: flex; align-items: center; gap: 10px; padding: 10px 16px; border-bottom: 1px solid var(--bezel); background: var(--panel-2); min-height: 49px; }
@@ -290,6 +344,8 @@ export const PAGE_HTML = `<!doctype html>
     border: 1px solid var(--bezel); border-radius: 8px; padding: 9px 12px;
     font: 13px var(--mono); height: 40px; min-width: 60px;
   }
+  .composer.readonly { gap: 10px; color: var(--muted); font: 11.5px var(--mono); }
+  .composer.readonly .ro { min-width: 0; }
   .composer .send {
     background: var(--accent); color: var(--on-accent); border: 0; border-radius: 8px;
     padding: 0 16px; height: 40px; font: 700 11px var(--display);
@@ -373,6 +429,7 @@ export const PAGE_HTML = `<!doctype html>
     <nav class="nav">
       <a href="#/work" data-r="work"><span>▦</span>Workbench</a>
       <a href="#/board" data-r="board"><span>◉</span>Sessions<span class="badge" id="navBadge" style="display:none">0</span></a>
+      <a href="#/bridges" data-r="bridges"><span>⇄</span>Bridges</a>
       <a href="#/crew" data-r="crew"><span>⬡</span>Crew</a>
       <a class="off" title="Coming soon"><span>⏱</span>Schedules</a>
     </nav>
@@ -415,6 +472,20 @@ export const PAGE_HTML = `<!doctype html>
     return p + (p.indexOf('?') >= 0 ? '&' : '?') + 'token=' + encodeURIComponent(TOKEN);
   }
 
+  // Display name: who you are in the crew. Asked once, kept in localStorage,
+  // sent with every message and on the event stream so others see who is here.
+  var MYNAME = localStorage.getItem('takamul-name') || '';
+  function ensureName() {
+    if (MYNAME) return MYNAME;
+    var n = (window.prompt('Your name (shown to the crew):', '') || '').slice(0, 40).trim();
+    MYNAME = n || 'guest';
+    localStorage.setItem('takamul-name', MYNAME);
+    return MYNAME;
+  }
+  function withName(p) {
+    return p + (p.indexOf('?') >= 0 ? '&' : '?') + 'name=' + encodeURIComponent(MYNAME || 'web');
+  }
+
   // ---------- skins ----------
   var SKINS = ['amber', 'aurora', 'daybreak'];
   var skinBtn = $('skin');
@@ -433,6 +504,7 @@ export const PAGE_HTML = `<!doctype html>
   // ---------- shared state ----------
   var ov = null;               // /api/overview payload
   var agentNames = [];
+  var presence = [];           // humans connected now: [{kind,name,since}]
   var projects = { projects: [], default: null };
   var route = { name: 'work', thread: null };
   // Per open session screen: entry roles/elements/raw html/timestamps,
@@ -492,17 +564,68 @@ export const PAGE_HTML = `<!doctype html>
     var busy = ov.sessions.some(function (s) { return s.state === 'running'; });
     var crewLamp = $('crewLamp');
     crewLamp.className = 'lamp ' + (busy ? 'busy' : 'ok');
-    $('crewTxt').textContent = 'CREW ' + ov.agents.length + '/' + ov.agents.length + (busy ? ' · WORKING' : '');
+    $('crewTxt').textContent = 'CREW ' + ov.agents.length + ' · ' + (presence || []).length + ' HERE' + (busy ? ' · WORKING' : '');
     var holds = ov.threads.filter(function (t) { return t.state === 'hold'; }).length;
     var badge = $('navBadge');
     badge.style.display = holds > 0 ? '' : 'none';
     badge.textContent = holds;
   }
 
+  // ---------- presence & bridge health ----------
+  var BRIDGE_LABEL = { connected: 'OK', connecting: 'CONNECTING', reconnecting: 'RECONNECTING', disconnected: 'OFFLINE', failed: 'DOWN' };
+  function worst(connectors) {
+    // connectors we care about for the LINK badge = non-web bridges.
+    var order = { failed: 4, disconnected: 3, reconnecting: 2, connecting: 1, connected: 0 };
+    var w = null;
+    (connectors || []).forEach(function (c) {
+      if (c.platform === 'web') return;
+      if (!w || order[c.state] > order[w.state]) w = c;
+    });
+    return w;
+  }
+  function paintBridges(connectors) {
+    var el = $('linkInd'); if (!el) return;
+    var w = worst(connectors);
+    if (!w) { el.innerHTML = '<span class="lamp ok"></span>LINK · WEB'; return; }
+    var cls = w.state === 'connected' ? 'ok' : (w.state === 'reconnecting' || w.state === 'connecting') ? 'busy' : '';
+    el.innerHTML = '<span class="lamp ' + cls + '"></span>' + esc(w.platform.toUpperCase()) + ' · ' + (BRIDGE_LABEL[w.state] || w.state.toUpperCase());
+  }
+  function paintPresence() {
+    // Header crew count is set in paintStrip (single source of truth); here we
+    // just refresh the rail roster so it updates live on connect/disconnect.
+    if (ov && $('rail') && $('rail').innerHTML) {
+      paintRail(route.name === 'session' ? threadKeyOf(route.thread) : null);
+    }
+    var ct = $('crewTxt');
+    if (ct && ov) {
+      ct.textContent = 'CREW ' + ov.agents.length + ' · ' + (presence || []).length + ' HERE';
+    }
+  }
+  function presenceHtml() {
+    var humans = presence || [];
+    if (!humans.length) return '<div class="empty">no one connected</div>';
+    return humans.map(function (p) {
+      var tag = p.kind === 'telegram' ? 'TG' : p.kind === 'terminal' ? 'TERM' : 'WEB';
+      return '<div class="prow"><span class="ptag">' + tag + '</span><span class="pnm">' + esc(p.name) + '</span></div>';
+    }).join('');
+  }
+  function bridgesHtml() {
+    var cs = (ov && ov.connectors) || [];
+    if (!cs.length) return '<div class="empty">web only</div>';
+    return cs.map(function (c) {
+      var cls = c.state === 'connected' ? 'ok' : (c.state === 'reconnecting' || c.state === 'connecting') ? 'busy' : '';
+      return '<div class="prow"><span class="lamp ' + cls + '"></span><span class="pnm">' + esc(c.platform) + '</span>' +
+        '<span class="pst">' + (BRIDGE_LABEL[c.state] || c.state) + '</span></div>';
+    }).join('');
+  }
+
   // ---------- data ----------
   function refreshOverview() {
     return fetch(api('/api/overview')).then(function (r) { return r.json(); }).then(function (o) {
       ov = o;
+      if (o.presence) { presence = o.presence; }
+      paintPresence();
+      paintBridges(o.connectors || []);
       paintStrip();
       // Re-render only when the data actually changed, and never out from
       // under someone mid-typing — keeps the DOM stable on idle screens.
@@ -510,6 +633,12 @@ export const PAGE_HTML = `<!doctype html>
         o.threads,
         o.sessions.map(function (s) { var c = Object.assign({}, s); delete c.idleMs; return c; }),
         o.stats,
+        // Bridge health and who is here must re-render too, or the Bridges
+        // screen goes stale until an unrelated thread changes. Only the
+        // identity+state is signed — timestamps like lastInboundAt would
+        // re-render on every inbound message.
+        (o.connectors || []).map(function (c) { return c.platform + ':' + c.state + ':' + (c.detail || ''); }),
+        (o.presence || []).map(function (p) { return p.kind + ':' + p.name; }),
       ]);
       var changed = sig !== lastSig;
       lastSig = sig;
@@ -537,15 +666,25 @@ export const PAGE_HTML = `<!doctype html>
     refreshQueued = true;
     setTimeout(function () { refreshQueued = false; refreshOverview(); }, 600);
   }
-  var es = new EventSource(api('/api/events'));
+  // Connect with whatever name we have (or 'web'); we only *ask* on first send,
+  // so the page never blocks on a dialog at load.
+  var es = new EventSource(withName(api('/api/events')));
   es.onopen = function () {
     $('sysTxt').textContent = 'SYS NOMINAL';
     $('sysLamp').className = 'lamp ok';
     refreshOverview();
     if (route.name === 'session') loadHistory(route.thread);
   };
+  // A dropped stream flips the lamp at once (not ~7s later on the next poll).
+  es.onerror = function () {
+    if (es.readyState === 2 /* CLOSED */) {
+      $('sysTxt').textContent = 'LINK LOST';
+      $('sysLamp').className = 'lamp';
+    }
+  };
   es.onmessage = function (e) {
     var ev = JSON.parse(e.data);
+    if (ev.op === 'presence') { presence = ev.surfaces || []; paintPresence(); return; }
     if (route.name === 'session' && ev.thread === route.thread) {
       if (ev.op === 'post') { chat.roles[ev.id] = ev.role; chat.ts[ev.id] = ev.ts; renderEntry(ev); paintHead(); }
       if (ev.op === 'edit') renderEntry({ id: ev.id, role: chat.roles[ev.id] || 'bot', html: ev.html });
@@ -559,11 +698,15 @@ export const PAGE_HTML = `<!doctype html>
   };
 
   // ---------- routing ----------
+  // A row id is a bare web id ("ab12") or a full threadKey ("telegram:55").
+  function threadKeyOf(id) { return String(id).indexOf(':') >= 0 ? String(id) : 'web:' + id; }
+
   function parseHash() {
     var h = location.hash || '#/work';
-    var m = /^#\\/session\\/([A-Za-z0-9_-]+)$/.exec(h);
+    var m = /^#\\/session\\/([A-Za-z0-9_.:-]+)$/.exec(h);
     if (m) return { name: 'session', thread: m[1] };
     if (h === '#/board') return { name: 'board', thread: null };
+    if (h === '#/bridges') return { name: 'bridges', thread: null };
     if (h === '#/crew') return { name: 'crew', thread: null };
     return { name: 'work', thread: null };
   }
@@ -607,11 +750,13 @@ export const PAGE_HTML = `<!doctype html>
     if (!ov) { $('rail').innerHTML = ''; return; }
     var crew = ov.agents.map(function (a, i) { return stationHtml(a, i, agentStatus(a.name, threadKey)); }).join('');
     var h = '<div><h3>' + (threadKey ? 'CREW · THIS SESSION' : 'CREW STATIONS') + '</h3>' + crew + '</div>';
+    h += '<div><h3>WHO\\'S HERE</h3>' + presenceHtml() + '</div>';
+    h += '<div><h3>BRIDGES</h3>' + bridgesHtml() + '</div>';
     h += '<div><h3>TELEMETRY</h3>' + telemetryHtml(ov.threads) + '</div>';
     $('rail').innerHTML = h;
     bindOpeners($('rail'));
   }
-  function paintSessionRail() { paintRail('web:' + route.thread); paintHead(); }
+  function paintSessionRail() { paintRail(threadKeyOf(route.thread)); paintHead(); }
   function bindOpeners(root) {
     root.querySelectorAll('[data-open]').forEach(function (el) {
       el.addEventListener('click', function () { location.hash = '#/session/' + el.dataset.open; });
@@ -624,6 +769,7 @@ export const PAGE_HTML = `<!doctype html>
     navCurrent();
     if (route.name === 'work') renderWork();
     else if (route.name === 'board') renderBoard();
+    else if (route.name === 'bridges') renderBridges();
     else if (route.name === 'crew') renderCrew();
     else renderSession();
     if (route.name === 'session') paintSessionRail(); else paintRail(null);
@@ -636,6 +782,63 @@ export const PAGE_HTML = `<!doctype html>
       '<circle class="track" cx="22" cy="22" r="17" fill="none" stroke-width="5"></circle>' +
       '<circle cx="22" cy="22" r="17" fill="none" stroke="' + color + '" stroke-width="5" stroke-linecap="round" stroke-dasharray="' + dash + ' 107" transform="rotate(-90 22 22)"></circle>' +
       '</svg><span><span class="v">' + value + '</span><br><span class="k">' + label + '</span></span></div>';
+  }
+
+  /**
+   * Sparkline for a stat tile: 2px line, ~10% area wash, an end marker ringed
+   * in the surface colour, and a hairline baseline. No axis, no gridlines and
+   * no per-point numbers — the card's own text carries the values.
+   * Degrades to a flat baseline when the bridge has had no activity.
+   */
+  function sparkline(points) {
+    var W = 116, H = 30, PAD = 3;
+    var n = points.length;
+    var max = Math.max.apply(null, points);
+    var base = H - PAD;
+    if (!n || max <= 0) {
+      return '<svg class="spark" viewBox="0 0 ' + W + ' ' + H + '" preserveAspectRatio="none" aria-hidden="true">' +
+        '<line x1="0" y1="' + base + '" x2="' + W + '" y2="' + base + '" class="sbase"></line></svg>';
+    }
+    var stepX = n > 1 ? (W - PAD * 2) / (n - 1) : 0;
+    var span = base - PAD;
+    var xy = points.map(function (v, i) {
+      var x = PAD + stepX * i;
+      var y = base - (v / max) * span;
+      return [Math.round(x * 10) / 10, Math.round(y * 10) / 10];
+    });
+    var line = xy.map(function (p, i) { return (i ? 'L' : 'M') + p[0] + ' ' + p[1]; }).join(' ');
+    var area = line + ' L' + xy[n - 1][0] + ' ' + base + ' L' + xy[0][0] + ' ' + base + ' Z';
+    var end = xy[n - 1];
+    return '<svg class="spark" viewBox="0 0 ' + W + ' ' + H + '" preserveAspectRatio="none" aria-hidden="true">' +
+      '<line x1="0" y1="' + base + '" x2="' + W + '" y2="' + base + '" class="sbase"></line>' +
+      '<path class="sarea" d="' + area + '"></path>' +
+      '<path class="sline" d="' + line + '"></path>' +
+      '<circle class="pt" cx="' + end[0] + '" cy="' + end[1] + '" r="2.6"></circle>' +
+      '</svg>';
+  }
+
+  /** Bucket turn start times into N slots covering the last H hours. */
+  function bucketTurns(turns, hours, buckets) {
+    var out = [], i;
+    for (i = 0; i < buckets; i++) out.push(0);
+    var span = hours * 3600000;
+    var now = Date.now();
+    var start = now - span;
+    turns.forEach(function (t) {
+      if (!t.startedAt || t.startedAt < start) return;
+      var idx = Math.floor(((t.startedAt - start) / span) * buckets);
+      if (idx < 0) idx = 0;
+      if (idx > buckets - 1) idx = buckets - 1;
+      out[idx] += 1;
+    });
+    return out;
+  }
+
+  /** The status pill shared by every screen that lists threads. */
+  function statePill(t) {
+    var cls = t.stalled ? 'st-stalled' : { running: 'st-running', hold: 'st-hold', waiting: 'st-waiting', done: 'st-done' }[t.state];
+    var txt = t.stalled ? 'STALLED?' : { running: 'IN FLIGHT', hold: 'HOLD', waiting: 'ON PAD', done: 'SPLASHDOWN' }[t.state];
+    return '<span class="pill ' + cls + '">' + txt + '</span>';
   }
 
   function renderWork() {
@@ -669,7 +872,7 @@ export const PAGE_HTML = `<!doctype html>
       ov.threads.slice(0, 12).forEach(function (t) {
         var pillCls = t.stalled ? 'st-stalled' : { running: 'st-running', hold: 'st-hold', waiting: 'st-waiting', done: 'st-done' }[t.state];
         var pillTxt = t.stalled ? 'STALLED?' : { running: 'IN FLIGHT', hold: 'HOLD', waiting: 'ON PAD', done: 'SPLASHDOWN' }[t.state];
-        h += '<div class="srow" data-open="' + esc(t.id) + '"><span class="nm">' + esc(t.name) + '</span>' +
+        h += '<div class="srow" data-open="' + esc(t.id) + '"><span class="nm">' + (t.platform && t.platform !== 'web' ? platTag(t.platform) + ' ' : '') + esc(t.name) + '</span>' +
           '<span class="minis">' + t.agents.map(function (a) { return '<span class="plate a' + agentIdx(a) + '">' + esc(a.slice(0, 3).toUpperCase()) + '</span>'; }).join('') + '</span>' +
           '<span class="last">' + esc(t.preview) + '</span>' +
           '<span class="cost">' + (t.costUsd ? '$' + t.costUsd.toFixed(2) : '') + '</span>' +
@@ -745,6 +948,156 @@ export const PAGE_HTML = `<!doctype html>
     $('main').innerHTML = h;
   }
 
+  // ---------- bridges screen: what every connected bridge is doing ----------
+  var PLAT_LABEL = { web: 'WEB', telegram: 'TELEGRAM', slack: 'SLACK', terminal: 'TERMINAL' };
+  function platTag(p) { return '<span class="ptag">' + esc(PLAT_LABEL[p] || String(p).toUpperCase()) + '</span>'; }
+
+  // Turn history for the sparklines, refreshed with the screen. Kept at module
+  // scope so a re-render paints instantly instead of flashing empty charts.
+  var turnCache = [];
+  var turnSig = '';
+  var turnsInFlight = false;
+  var bridgeOpen = null;   // which bridge card is expanded (null = none)
+
+  function bridgePeople(platform) {
+    return (presence || []).filter(function (p) {
+      return p.kind === platform || (platform === 'web' && p.kind === 'terminal');
+    });
+  }
+
+  function renderBridges() {
+    if (!ov) { $('main').innerHTML = ''; return; }
+    var cs = ov.connectors || [];
+    var threads = ov.threads || [];
+    var h = '<div class="topbar"><span class="crumb">Bridges</span>' +
+      '<span class="chip">' + cs.length + ' connected</span>' +
+      '<div class="right"><span class="chip" style="color:var(--muted);background:var(--ground)">daemon ' +
+      fmtClock(ov.uptimeMs).slice(3) + '</span></div></div><div class="content">';
+
+    if (!cs.length) {
+      h += '<div class="empty">No bridges configured. Add a telegram or slack block to the config.</div></div>';
+      $('main').innerHTML = h;
+      return;
+    }
+
+    // One stat tile per bridge — small multiples, so bridges compare by shape.
+    h += '<div class="bgrid">';
+    cs.forEach(function (c) {
+      var rows = threads.filter(function (t) { return t.platform === c.platform; });
+      var running = rows.filter(function (t) { return t.state === 'running'; }).length;
+      var spend = rows.reduce(function (a, t) { return a + (t.costUsd || 0); }, 0);
+      var mine = turnCache.filter(function (t) { return t.platform === c.platform; });
+      var pts = bucketTurns(mine, 24, 12);
+      var total = pts.reduce(function (a, b) { return a + b; }, 0);
+      var people = bridgePeople(c.platform);
+      var cls = c.state === 'connected' ? 'ok' : (c.state === 'reconnecting' || c.state === 'connecting') ? 'busy' : '';
+      var down = c.state === 'failed' || c.state === 'disconnected';
+      var open = bridgeOpen === c.platform;
+
+      h += '<button class="btile' + (open ? ' open' : '') + (down ? ' down' : '') + '" data-bridge="' + esc(c.platform) +
+        '" data-desired="' + (open ? '0' : '1') + '" aria-expanded="' + (open ? 'true' : 'false') + '">' +
+        '<span class="bt-head"><span class="lamp ' + cls + '"></span>' +
+        '<span class="bt-name">' + esc(PLAT_LABEL[c.platform] || c.platform.toUpperCase()) + '</span>' +
+        '<span class="bt-state' + (down ? ' bad' : '') + '">' + esc(BRIDGE_LABEL[c.state] || c.state) + '</span></span>' +
+
+        '<span class="bt-mid">' +
+          '<span class="bt-fig"><span class="bt-v">' + rows.length + '</span>' +
+          '<span class="bt-k">SESSION' + (rows.length === 1 ? '' : 'S') + '</span></span>' +
+          '<span class="bt-spark">' + sparkline(pts) +
+          '<span class="bt-sub">' + (total ? total + ' turn' + (total === 1 ? '' : 's') + ' · 24h' : 'no activity yet') + '</span></span>' +
+        '</span>' +
+
+        '<span class="bt-meta">' + running + ' running · $' + spend.toFixed(2) +
+        (c.lastInboundAt ? ' · last ' + fmtAgo(Date.now() - c.lastInboundAt) : '') + '</span>' +
+        '<span class="bt-meta">' + (people.length
+          ? people.map(function (p) { return '<span class="who">' + esc(p.name) + '</span>'; }).join('')
+          : '<span class="none">no one connected</span>') + '</span>' +
+        (c.detail ? '<span class="bt-meta warn">' + esc(c.detail) + '</span>' : '') +
+        '<span class="bt-more">' + (open ? 'Hide sessions ▲' : 'Show sessions ▼') + '</span>' +
+        '</button>';
+    });
+    h += '</div>';
+
+    // Inline detail for the opened bridge, full width beneath the grid.
+    if (bridgeOpen) {
+      var rows = threads.filter(function (t) { return t.platform === bridgeOpen; });
+      h += '<div class="sect">' + esc((PLAT_LABEL[bridgeOpen] || bridgeOpen).toUpperCase()) + ' · SESSIONS</div>';
+      if (!rows.length) h += '<div class="empty">No sessions on this bridge yet.</div>';
+      else {
+        h += '<div class="slist">';
+        rows.forEach(function (t) {
+          h += '<div class="srow" data-open="' + esc(t.id) + '"><span class="nm">' + esc(t.name) + '</span>' +
+            '<span class="minis">' + (t.lastAuthor ? '<span class="by">' + esc(t.lastAuthor) + '</span>' : '') + '</span>' +
+            '<span class="last">' + esc(t.preview) + '</span>' +
+            '<span class="cost">' + (t.costUsd ? '$' + t.costUsd.toFixed(2) : '') + '</span>' +
+            statePill(t) + '</div>';
+        });
+        h += '</div>';
+      }
+      h += '<div class="sect">' + esc((PLAT_LABEL[bridgeOpen] || bridgeOpen).toUpperCase()) + ' · RECENT TURNS</div>' +
+        '<div id="bfeed"><div class="empty">loading…</div></div>';
+    }
+
+    h += '<div class="sect">ACTIVITY · ALL BRIDGES</div><div id="feed"><div class="empty">loading…</div></div>';
+    h += '</div>';
+    $('main').innerHTML = h;
+    bindOpeners($('main'));
+    $('main').querySelectorAll('[data-bridge]').forEach(function (b) {
+      b.addEventListener('click', function () {
+        // Absolute desired state, never a flip — safe against a stale click
+        // landing after a background re-render.
+        bridgeOpen = b.dataset.desired === '1' ? b.dataset.bridge : null;
+        renderBridges();
+      });
+    });
+    loadActivity();
+  }
+
+  /** Paint a list of turns into a container as a scannable timeline. */
+  function feedHtml(turns) {
+    if (!turns.length) return '<div class="empty">No turns recorded yet.</div>';
+    var slowest = turns.reduce(function (m, t) { return Math.max(m, t.durationMs || 0); }, 0);
+    return turns.map(function (t) {
+      var dur = t.durationMs ? Math.round(t.durationMs / 100) / 10 + 's' : '';
+      var mark = t.ok === true ? '<span class="ok">✓</span>' : t.ok === false ? '<span class="bad">✗</span>' : '<span class="run">▍</span>';
+      var pct = slowest && t.durationMs ? Math.max(3, Math.round((t.durationMs / slowest) * 100)) : 0;
+      var tools = (t.tools || []).length ? (t.tools.length + ' tool' + (t.tools.length === 1 ? '' : 's')) : '';
+      return '<div class="arow" title="' + esc(t.prompt) + '">' + mark + platTag(t.platform) +
+        '<span class="apr">' + esc(t.prompt) + '</span>' +
+        '<span class="abar"><span style="width:' + pct + '%"></span></span>' +
+        '<span class="ameta">' + esc(t.author || '') + (t.author ? ' · ' : '') + esc(t.agent) +
+        (tools ? ' · ' + tools : '') + (dur ? ' · ' + dur : '') +
+        (t.costUsd ? ' · $' + t.costUsd.toFixed(2) : '') +
+        (t.error ? ' · ' + esc(t.error) : '') +
+        ' · ' + fmtAgo(Date.now() - t.startedAt) + '</span></div>';
+    }).join('');
+  }
+
+  /**
+   * Fetch the turn ledger, then repaint the screen only when the data actually
+   * changed. The change guard is what makes this safe to call from inside
+   * renderBridges: a second identical fetch ends the cycle instead of looping.
+   */
+  function loadActivity() {
+    if (turnsInFlight) return;
+    turnsInFlight = true;
+    fetch(api('/api/activity?limit=200')).then(function (r) { return r.json(); }).then(function (d) {
+      turnsInFlight = false;
+      var turns = d.turns || [];
+      var sig = turns.length + ':' + (turns[0] ? turns[0].id + ':' + (turns[0].ok === undefined ? 'run' : 'done') : '');
+      var changed = sig !== turnSig;
+      turnSig = sig;
+      turnCache = turns;
+      if (changed && route.name === 'bridges') { renderBridges(); return; }
+      var el = $('feed');
+      if (el) el.innerHTML = feedHtml(turns.slice(0, 40));
+      var bf = $('bfeed');
+      if (bf && bridgeOpen) {
+        bf.innerHTML = feedHtml(turns.filter(function (t) { return t.platform === bridgeOpen; }).slice(0, 25));
+      }
+    }).catch(function () { turnsInFlight = false; });
+  }
+
   // ---------- session screen (group-chat layout, Dev Squad pattern) ----------
   function sessionName() {
     if (chat.meta && chat.meta.name) return chat.meta.name;
@@ -760,6 +1113,15 @@ export const PAGE_HTML = `<!doctype html>
       '<div class="right"><button class="ghost stop" id="abort">■ Stop</button>' +
       '<button class="ghost" id="closeS" title="Stops the crew and archives this session — the transcript stays">✕ Close session</button></div></div>';
     h += '<div class="chatlog" id="log"></div>';
+    // A chat-platform session is read-only here: the console shows the whole
+    // transcript, but replies belong in the app the conversation lives in.
+    var foreign = String(route.thread).indexOf(':') >= 0;
+    if (foreign) {
+      var plat = String(route.thread).split(':')[0];
+      h += '<div class="composer readonly">' + platTag(plat) +
+        '<span class="ro">Read-only here — reply in ' + esc(PLAT_LABEL[plat] || plat) +
+        '. This console shows the full transcript.</span></div>';
+    } else {
     h += '<div class="shortcuts">' +
       '<button class="sc stop" data-send="stop">■ stop</button>' +
       agentNames.map(function (n) { return '<button class="sc" data-ins="@' + esc(n) + ' ">@' + esc(n) + '</button>'; }).join('') +
@@ -768,28 +1130,38 @@ export const PAGE_HTML = `<!doctype html>
       '<select id="cAgent"></select><select id="cProject" title="Project for this session"></select>' +
       '<textarea id="cText" placeholder="Message the crew… (Enter to send, Shift+Enter for newline)"></textarea>' +
       '<button class="send" id="cGo">Transmit</button></div>';
+    }
     $('main').innerHTML = h;
-    fillAgentSelect($('cAgent'));
-    fillProjectSelect($('cProject'));
-    var saved = sessionStorage.getItem('takamul-project-' + route.thread);
-    if (saved) $('cProject').value = saved;
-    $('cProject').addEventListener('change', function () {
-      sessionStorage.setItem('takamul-project-' + route.thread, $('cProject').value);
-    });
-    $('abort').addEventListener('click', function () { postMessage(route.thread, 'stop'); });
-    $('closeS').addEventListener('click', closeSession);
-    $('sName').addEventListener('click', startRename);
-    $('main').querySelectorAll('[data-send]').forEach(function (b) {
-      b.addEventListener('click', function () { postMessage(route.thread, b.dataset.send); });
-    });
-    $('main').querySelectorAll('[data-ins]').forEach(function (b) {
-      b.addEventListener('click', function () {
-        var inp = $('cText');
-        inp.value = b.dataset.ins + inp.value;
-        inp.focus();
+
+    // Header controls exist for every session, chat-platform ones included.
+    var abortBtn = $('abort');
+    if (abortBtn) abortBtn.addEventListener('click', function () { postMessage(route.thread, 'stop'); });
+    var closeBtn = $('closeS');
+    if (closeBtn) closeBtn.addEventListener('click', closeSession);
+    var nameEl = $('sName');
+    if (nameEl) nameEl.addEventListener('click', startRename);
+
+    if (!foreign) {
+      fillAgentSelect($('cAgent'));
+      fillProjectSelect($('cProject'));
+      var saved = sessionStorage.getItem('takamul-project-' + route.thread);
+      if (saved) $('cProject').value = saved;
+      $('cProject').addEventListener('change', function () {
+        sessionStorage.setItem('takamul-project-' + route.thread, $('cProject').value);
       });
-    });
-    wireComposer();
+      $('main').querySelectorAll('[data-send]').forEach(function (b) {
+        b.addEventListener('click', function () { postMessage(route.thread, b.dataset.send); });
+      });
+      $('main').querySelectorAll('[data-ins]').forEach(function (b) {
+        b.addEventListener('click', function () {
+          var inp = $('cText');
+          inp.value = b.dataset.ins + inp.value;
+          inp.focus();
+        });
+      });
+      wireComposer();
+    }
+    // The transcript loads for every session — this is what the console is for.
     loadHistory(route.thread);
   }
 
@@ -808,7 +1180,7 @@ export const PAGE_HTML = `<!doctype html>
     var m = $('sMembers');
     if (m) m.textContent = (1 + names.length) + ' member' + (names.length ? 's' : '') + (chat.meta.archived ? ' · closed' : '');
     if (!ov) return;
-    var key = 'web:' + route.thread;
+    var key = threadKeyOf(route.thread);
     var sess = ov.sessions.filter(function (s) { return s.threadKey === key; });
     var cost = sess.reduce(function (x, s) { return x + s.costUsd; }, 0);
     var turns = sess.reduce(function (x, s) { return x + s.turns; }, 0);
@@ -973,8 +1345,11 @@ export const PAGE_HTML = `<!doctype html>
     var html = e.html;
     if (e.role === 'user') {
       el.className = 'mrow user';
-      el.innerHTML = '<span class="av you">YOU</span><div class="mcol">' +
-        '<div class="mname"><span class="who">You</span><span class="md">' + fmtTs(e.id) + '</span></div>' +
+      var who = e.author || 'You';
+      var mine = MYNAME && e.author === MYNAME;
+      var initials = (who === 'You' ? 'YOU' : who.replace(/^@/, '').slice(0, 3).toUpperCase());
+      el.innerHTML = '<span class="av you">' + esc(initials) + '</span><div class="mcol">' +
+        '<div class="mname"><span class="who">' + esc(mine ? who + ' (you)' : who) + '</span><span class="md">' + fmtTs(e.id) + '</span></div>' +
         '<div class="bubble">' + mentionize(html) + '</div></div>';
     } else {
       var relay = /^<b>([A-Za-z0-9_-]+):<\\/b>\\s*([\\s\\S]*)$/.exec(html);
@@ -1076,6 +1451,7 @@ export const PAGE_HTML = `<!doctype html>
     var body = {
       thread: thread,
       text: text,
+      name: ensureName(),
       agent: agent !== undefined ? agent : (sel && sel.style.display !== 'none' ? sel.value : undefined),
     };
     Object.assign(body, projPayload(pv));

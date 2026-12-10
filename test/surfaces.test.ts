@@ -5,6 +5,7 @@ import { describe, expect, it } from 'vitest';
 import { ConfigError, loadConfig } from '../src/config/loader.js';
 import { isAuthorized } from '../src/connectors/web.js';
 import { blockRows, classifyEvent, entryToText, isFinal } from '../src/cli/cmd-chat.js';
+import { previewOf } from '../src/connectors/web.js';
 
 function writeConfig(obj: unknown): string {
   const dir = mkdtempSync(join(tmpdir(), 'cmx-cfg-'));
@@ -131,5 +132,20 @@ describe('blockRows', () => {
     expect(blockRows('a\nb\nc', 80)).toBe(3);
     expect(blockRows('x'.repeat(100), 80)).toBe(2);
     expect(blockRows('', 80)).toBe(1); // an empty text still occupies its line
+  });
+});
+
+describe('previewOf', () => {
+  it('shows what the agent said, not the tools it ran', () => {
+    const entry = '<b>claude</b>\n⚙︎ Bash: cd /tmp && ls\n⚙︎ Edit: /tmp/a.ts\nI removed French and German.\n✓ 26s · $0.12';
+    expect(previewOf(entry)).toBe('claude I removed French and German. ✓ 26s · $0.12');
+  });
+
+  it('falls back to the raw text when a turn is only tool lines', () => {
+    expect(previewOf('⚙︎ Bash: npm test')).toContain('Bash: npm test');
+  });
+
+  it('caps the preview length', () => {
+    expect(previewOf('x'.repeat(400)).length).toBe(120);
   });
 });

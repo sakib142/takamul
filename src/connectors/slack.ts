@@ -90,7 +90,12 @@ export class SlackConnector implements PlatformConnector {
     const text = (e.text ?? '')
       .replace(new RegExp(`<@${this.botUserId}>`, 'g'), '')
       .trim();
-    const ref: SlackThreadRef = { platform: 'slack', channel: e.channel, threadTs };
+    const ref: SlackThreadRef = {
+      platform: 'slack',
+      threadKey: `slack:${e.channel}:${threadTs}`,
+      channel: e.channel,
+      threadTs,
+    };
     return {
       platform: 'slack',
       threadKey: `slack:${e.channel}:${threadTs}`,

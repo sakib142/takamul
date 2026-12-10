@@ -40,6 +40,7 @@
   "telegram": {
     "botToken": "${TELEGRAM_BOT_TOKEN}",
     "allowedUserIds": [123456789],
+    "adminUserIds": [123456789],
     "chats": {
       "-1001122334455": { "cwd": "~/projects/my-app" },
       "*": { "cwd": "~/projects/scratch" }
